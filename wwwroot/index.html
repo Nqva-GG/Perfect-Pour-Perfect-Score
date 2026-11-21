@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perfect Pour, Perfect Score — 3D Barista Sim</title>
+  <style>
+    :root {
+      --bg-dark: #18120e;
+      --panel-bg: rgba(28, 20, 15, 0.88);
+      --panel-border: rgba(217, 160, 91, 0.35);
+      --amber: #e29b4b;
+      --amber-glow: #ffbe6b;
+      --cream: #f6efe6;
+      --muted: #b8a696;
+      --green: #69c983;
+      --red: #e06c6c;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg-dark);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--cream);
+    }
+
+    #canvas-container {
+      position: fixed; inset: 0; z-index: 1;
+    }
+
+    /* Top HUD Bar */
+    #top-bar {
+      position: fixed; top: 16px; left: 20px; right: 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      z-index: 10; pointer-events: none;
+    }
+    .hud-pill {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      padding: 10px 18px;
+      border-radius: 14px;
+      display: flex; align-items: center; gap: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    .brand-title {
+      font-weight: 700; letter-spacing: 0.5px; font-size: 16px;
+      color: var(--amber-glow);
+    }
+    .stat-box { display: flex; flex-direction: column; }
+    .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+    .stat-val { font-size: 17px; font-weight: 700; color: var(--cream); }
+    .stat-val.money { color: var(--green); }
+
+    button {
+      background: linear-gradient(135deg, #c97d32, #9e5a1d);
+      color: #fff; border: 1px solid rgba(255,220,180,0.3);
+      padding: 9px 15px; border-radius: 10px;
+      font-weight: 600; font-size: 13px; cursor: pointer;
+      transition: transform 0.1s, filter 0.15s;
+    }
+    button:hover { filter: brightness(1.12); }
+    button:active { transform: scale(0.97); }
+    button.secondary {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+
+    /* Recipe Selection Drawer */
+    #menu-overlay {
+      position: fixed; inset: 0; z-index: 20;
+      background: rgba(16, 11, 8, 0.72);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+    }
+    .menu-card {
+      width: 100%; max-width: 960px;
+      background: rgba(27, 19, 14, 0.96);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px; padding: 26px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+      max-height: 88vh; overflow-y: auto;
+    }
+    .menu-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 14px;
+    }
+    .menu-header h2 { margin: 0; font-size: 22px; color: var(--amber-glow); }
+    .recipe-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .recipe-item {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(217, 160, 91, 0.22);
+      border-radius: 14px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      transition: transform 0.15s, border-color 0.15s, background 0.15s;
+    }
+    .recipe-item.unlocked:hover {
+      transform: translateY(-3px);
+      border-color: var(--amber-glow);
+      background: rgba(226, 155, 75, 0.1);
+      cursor: pointer;
+    }
+    .recipe-item.locked { opacity: 0.48; cursor: not-allowed; }
+    .recipe-lvl { font-size: 11px; color: var(--amber); font-weight: 700; text-transform: uppercase; }
+    .recipe-name { font-size: 17px; font-weight: 700; margin: 4px 0 8px; }
+    .recipe-specs { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
+    .mastery-dots { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+    .dot {
+      width: 11px; height: 11px; border-radius: 50%;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25);
+    }
+    .dot.filled { background: var(--green); border-color: #a8f5bd; box-shadow: 0 0 8px var(--green); }
+
+    /* Active Station HUD (Bottom Center) */
+    #station-hud {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      width: 92%; max-width: 620px; z-index: 15;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      border-radius: 18px; padding: 18px 24px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.6);
+      display: none;
+    }
+    .step-top {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin-bottom: 8px;
+    }
+    .step-badge {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px;
+      color: var(--amber-glow); font-weight: 700;
+    }
+    .drink-pill { font-size: 12px; color: var(--muted); }
+    .step-title { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+    .step-desc { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+
+    /* Precision Gauge */
+    .gauge-wrap {
+      position: relative; height: 28px; width: 100%;
+      background: rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 14px; overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .gauge-target {
+      position: absolute; top: 0; bottom: 0;
+      background: rgba(105, 201, 131, 0.32);
+      border-left: 2px solid var(--green);
+      border-right: 2px solid var(--green);
+    }
+    .gauge-target-line {
+      position: absolute; top: 0; bottom: 0; width: 2px;
+      background: #fff; box-shadow: 0 0 8px #fff;
+    }
+    .gauge-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #b86b28, #f2aa52);
+      transition: width 0.03s linear;
+    }
+    .gauge-readout {
+      display: flex; justify-content: space-between;
+      font-family: 'Courier New', monospace; font-size: 14px; font-weight: 700;
+    }
+    .action-hint {
+      margin-top: 12px; text-align: center;
+      font-size: 13px; font-weight: 600; color: var(--amber-glow);
+      padding: 8px; border-radius: 10px;
+      background: rgba(226, 155, 75, 0.12);
+      border: 1px dashed rgba(226, 155, 75, 0.35);
+      cursor: pointer;
+    }
+
+    /* Result Modal */
+    #result-overlay {
+      position: fixed; inset: 0; z-index: 25;
+      background: rgba(14, 10, 7, 0.78);
+      backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .result-card {
+      width: 100%; max-width: 480px;
+      background: rgba(29, 21, 15, 0.97);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px; padding: 26px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+      text-align: center;
+    }
+    .score-big {
+      font-size: 46px; font-weight: 800; margin: 6px 0;
+      color: var(--amber-glow);
+    }
+    .score-big.mastery { color: var(--green); }
+    .breakdown-list {
+      text-align: left; background: rgba(0,0,0,0.35);
+      border-radius: 12px; padding: 12px 16px; margin: 14px 0;
+      font-size: 13px;
+    }
+    .breakdown-row {
+      display: flex; justify-content: space-between; padding: 4px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .breakdown-row:last-child { border-bottom: none; }
+    .profit-strip {
+      display: flex; justify-content: space-around;
+      background: rgba(105, 201, 131, 0.1);
+      border: 1px solid rgba(105, 201, 131, 0.3);
+      border-radius: 12px; padding: 10px; margin-bottom: 14px;
+    }
+    .unlock-banner {
+      background: linear-gradient(135deg, rgba(105,201,131,0.25), rgba(226,155,75,0.25));
+      border: 1px solid var(--green);
+      color: #d6ffe0; padding: 10px; border-radius: 10px;
+      font-weight: 700; margin-bottom: 14px; font-size: 14px;
+    }
+  </style>
+  <!-- Three.js from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top Status Bar -->
+  <div id="top-bar">
+    <div class="hud-pill">
+      <div class="brand-title">☕ PERFECT POUR, PERFECT SCORE</div>
+      <div class="stat-box">
+        <span class="stat-label">Cafe Register</span>
+        <span class="stat-val money" id="hud-balance">$15.00</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Cups Served</span>
+        <span class="stat-val" id="hud-served">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Menu Tier</span>
+        <span class="stat-val" id="hud-tier">1 / 8</span>
+      </div>
+    </div>
+    <div class="hud-pill">
+      <button class="secondary" id="btn-audio" onclick="toggleAudio()">🔊 ASMR Audio: ON</button>
+      <button class="secondary" id="btn-grant" style="display:none;" onclick="claimGrant()">+$5.00 Training Grant</button>
+      <button class="secondary" onclick="openMenu()">📋 Drink Menu</button>
+    </div>
+  </div>
+
+  <!-- Drink Selection Menu -->
+  <div id="menu-overlay">
+    <div class="menu-card">
+      <div class="menu-header">
+        <div>
+          <h2>Specialty Espresso Bar Menu</h2>
+          <div style="font-size:13px; color:var(--muted); margin-top:4px;">
+            Score <strong>95.0%+ accuracy</strong> 3 times on your highest drink to unlock the next tier.
+          </div>
+        </div>
+        <button class="secondary" id="btn-close-menu" style="display:none;" onclick="closeMenu()">Resume Station</button>
+      </div>
+      <div class="recipe-grid" id="recipe-grid"></div>
+    </div>
+  </div>
+
+  <!-- Active Station HUD -->
+  <div id="station-hud">
+    <div class="step-top">
+      <span class="step-badge" id="step-badge">STEP 1 OF 4 — BURR GRINDER</span>
+      <span class="drink-pill" id="active-drink-label">Single Espresso ($3.00)</span>
+    </div>
+    <div class="step-title" id="step-title">Grind Fresh Coffee Dose</div>
+    <div class="step-desc" id="step-desc">Hold SPACE or Click & Hold to grind into the portafilter. Release right at 9.0g!</div>
+
+    <div class="gauge-wrap">
+      <div class="gauge-target" id="gauge-target"></div>
+      <div class="gauge-target-line" id="gauge-target-line"></div>
+      <div class="gauge-fill" id="gauge-fill"></div>
+    </div>
+    <div class="gauge-readout">
+      <span id="readout-current">Current: 0.0 g</span>
+      <span id="readout-target" style="color:var(--green);">Target: 9.0 g</span>
+    </div>
+    <div class="action-hint" id="action-hint">HOLD [SPACE] OR PRESS & HOLD HERE</div>
+  </div>
+
+  <!-- Result Scorecard Modal -->
+  <div id="result-overlay">
+    <div class="result-card">
+      <div style="font-size:12px; text-transform:uppercase; letter-spacing:1.5px; color:var(--muted);" id="res-drink-name">Single Espresso</div>
+      <div class="score-big" id="res-accuracy">96.4%</div>
+      <div style="font-size:13px; color:var(--muted); margin-bottom:10px;" id="res-notes"></div>
+      <div id="res-unlock-banner" class="unlock-banner" style="display:none;"></div>
+      <div class="profit-strip">
+        <div>
+          <div class="stat-label">Customer Paid</div>
+          <div class="stat-val money" id="res-price">$4.45</div>
+        </div>
+        <div>
+          <div class="stat-label">Bean/Milk Cost</div>
+          <div class="stat-val" style="color:var(--red);" id="res-cost">-$0.28</div>
+        </div>
+        <div>
+          <div class="stat-label">Net Profit</div>
+          <div class="stat-val money" id="res-profit">+$4.17</div>
+        </div>
+      </div>
+      <div class="breakdown-list" id="res-breakdown"></div>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button onclick="brewAgain()">Brew Same Drink</button>
+        <button class="secondary" onclick="openMenu()">Back to Menu</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// =========================================================
+// 1. PROCEDURAL ASMR CAFE WEB AUDIO ENGINE
+// =========================================================
+class CafeAudio {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+    this.activeNodes = [];
+    this.ambienceStarted = false;
+  }
+
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.ambienceStarted) {
+      this.startWarmAmbience();
+      this.ambienceStarted = true;
+    }
+  }
+
+  startWarmAmbience() {
+    // Soft warm cafe room tone (filtered brown/pink noise)
+    const bufferSize = 2 * this.ctx.sampleRate;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    let lastOut = 0.0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      output[i] = (lastOut + (0.02 * white)) / 1.02;
+      lastOut = output[i];
+      output[i] *= 0.12;
+    }
+    const whiteNoise = this.ctx.createBufferSource();
+    whiteNoise.buffer = noiseBuffer;
+    whiteNoise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 260;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.18;
+
+    whiteNoise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    whiteNoise.start(0);
+    this.ambienceGain = gain;
+  }
+
+  setEnabled(val) {
+    this.enabled = val;
+    if (this.ambienceGain) {
+      this.ambienceGain.gain.value = val ? 0.18 : 0.0;
+    }
+    if (!val) this.stopLoop();
+  }
+
+  stopLoop() {
+    this.activeNodes.forEach(n => {
+      try { n.stop(); } catch {}
+      try { n.disconnect(); } catch {}
+    });
+    this.activeNodes = [];
+  }
+
+  startGrinder() {
+    if (!this.enabled) return;
+    this.init();
+    this.stopLoop();
+
+    // Realistic burr grinder motor + bean crackle
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 115;
+
+    const sub = this.ctx.createOscillator();
+    sub.type = 'triangle';
+    sub.frequency.value = 57.5;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 420;
+    filter.Q.value = 2.2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.14;
+
+    osc.connect(filter);
+    sub.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start();
+    sub.start();
+    this.activeNodes.push(osc, sub, gain);
+  }
+
+  playTampClick() {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    // Calibrated tamper metallic click + solid coffee bed thud
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
+
+    const clickOsc = this.ctx.createOscillator();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(1850, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(600, now + 0.04);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    osc.connect(gain);
+    clickOsc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    clickOsc.start(now);
+    osc.stop(now + 0.15);
+    clickOsc.stop(now + 0.06);
+  }
+
+  playLockIn() {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(90, now + 0.18);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  startPump() {
+    if (!this.enabled) return;
+    this.init();
+    this.stopLoop();
+
+    // 9-bar rotary/vibration espresso pump hum + warm liquid trickle
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 60;
+
+    const hum = this.ctx.createOscillator();
+    hum.type = 'triangle';
+    hum.frequency.value = 120;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.14;
+
+    osc.connect(gain);
+    hum.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    hum.start();
+    this.activeNodes.push(osc, hum, gain);
+  }
+
+  startSteam(isAeration) {
+    if (!this.enabled) return;
+    this.init();
+    this.stopLoop();
+
+    const bufferSize = this.ctx.sampleRate;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    // Paper-tearing kiss sound for aeration vs deep vortex whirlpool for heating
+    filter.type = isAeration ? 'highpass' : 'bandpass';
+    filter.frequency.value = isAeration ? 2400 : 680;
+    filter.Q.value = isAeration ? 1.0 : 2.5;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = isAeration ? 0.13 : 0.16;
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start();
+    this.activeNodes.push(noise, gain);
+  }
+
+  playChime(success) {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const notes = success ? [523.25, 659.25, 783.99, 1046.5] : [392.0, 349.23];
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.16, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 0.36);
+    });
+  }
+}
+
+const audio = new CafeAudio();
+function toggleAudio() {
+  audio.init();
+  audio.setEnabled(!audio.enabled);
+  document.getElementById('btn-audio').textContent = audio.enabled ? '🔊 ASMR Audio: ON' : '🔇 ASMR Audio: OFF';
+}
+
+// =========================================================
+// 2. 3D WARM SPECIALTY CAFE SCENE (THREE.JS)
+// =========================================================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1b130e);
+scene.fog = new THREE.FogExp2(0x1b130e, 0.045);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 4.2, 7.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+// Warm Cafe Lighting
+const ambientLight = new THREE.AmbientLight(0xffdfba, 0.55);
+scene.add(ambientLight);
+
+// Edison Pendant Lights above counter
+const pendantPositions = [-3.2, 0, 3.2];
+pendantPositions.forEach(x => {
+  const ptLight = new THREE.PointLight(0xffaa55, 1.35, 14);
+  ptLight.position.set(x, 4.4, 0.8);
+  ptLight.castShadow = true;
+  scene.add(ptLight);
+
+  // Bulb & brass shade visual
+  const shade = new THREE.Mesh(
+    new THREE.ConeGeometry(0.35, 0.25, 24, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x2b211a, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide })
+  );
+  shade.position.set(x, 4.65, 0.8);
+  scene.add(shade);
+
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.1, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffcf87 })
+  );
+  bulb.position.set(x, 4.5, 0.8);
+  scene.add(bulb);
+});
+
+const dirLight = new THREE.DirectionalLight(0xffe7c7, 0.65);
+dirLight.position.set(4, 7, 5);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+// Materials
+const walnutWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.45, metalness: 0.08 });
+const brickWallMat = new THREE.MeshStandardMaterial({ color: 0x362218, roughness: 0.85 });
+const brushedSteelMat = new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.88, roughness: 0.22 });
+const darkChromeMat = new THREE.MeshStandardMaterial({ color: 0x232528, metalness: 0.8, roughness: 0.28 });
+const brassMat = new THREE.MeshStandardMaterial({ color: 0xd49b4b, metalness: 0.85, roughness: 0.25 });
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.05
+});
+const coffeeGroundsMat = new THREE.MeshStandardMaterial({ color: 0x2b170c, roughness: 0.95 });
+const espressoLiquidMat = new THREE.MeshStandardMaterial({ color: 0x3b1908, roughness: 0.2 });
+const cremaMat = new THREE.MeshStandardMaterial({ color: 0xc97b36, roughness: 0.4 });
+const milkMat = new THREE.MeshStandardMaterial({ color: 0xfaf6f0, roughness: 0.25 });
+
+// Back Cafe Wall & Shelves
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 8, 0.4), brickWallMat);
+backWall.position.set(0, 3.5, -2.2);
+backWall.receiveShadow = true;
+scene.add(backWall);
+
+const shelf = new THREE.Mesh(new THREE.BoxGeometry(11, 0.14, 0.7), walnutWoodMat);
+shelf.position.set(0, 3.6, -1.8);
+scene.add(shelf);
+
+// Decorative ceramic cups & bean canisters on back shelf
+for (let i = -4; i <= 4; i += 1.6) {
+  const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 20), brassMat);
+  canister.position.set(i, 3.95, -1.8);
+  scene.add(canister);
+}
+
+// Main Walnut Espresso Countertop
+const counterTop = new THREE.Mesh(new THREE.BoxGeometry(14, 0.35, 3.8), walnutWoodMat);
+counterTop.position.set(0, 1.0, 0);
+counterTop.receiveShadow = true;
+scene.add(counterTop);
+
+const counterBase = new THREE.Mesh(new THREE.BoxGeometry(13.6, 1.0, 3.4), new THREE.MeshStandardMaterial({ color: 0x241710, roughness: 0.7 }));
+counterBase.position.set(0, 0.35, 0);
+scene.add(counterBase);
+
+// =========================================================
+// STATION 1: BURR GRINDER & DIGITAL SCALE (Left: x = -3.2)
+// =========================================================
+const grinderGroup = new THREE.Group();
+grinderGroup.position.set(-3.2, 1.18, -0.2);
+scene.add(grinderGroup);
+
+const grinderBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 1.1), darkChromeMat);
+grinderBody.position.y = 0.72;
+grinderBody.castShadow = true;
+grinderGroup.add(grinderBody);
+
+// Hopper filled with coffee beans
+const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.22, 0.85, 24), glassMat);
+hopper.position.set(0, 1.85, 0);
+grinderGroup.add(hopper);
+
+const beansInside = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.21, 0.65, 24), coffeeGroundsMat);
+beansInside.position.set(0, 1.76, 0);
+grinderGroup.add(beansInside);
+
+// Chute
+const chute = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.35, 16), brushedSteelMat);
+chute.position.set(0, 1.05, 0.58);
+chute.rotation.x = 0.45;
+grinderGroup.add(chute);
+
+// Digital Scale on Counter
+const scaleBase = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 0.95), darkChromeMat);
+scaleBase.position.set(0, 0.05, 0.75);
+grinderGroup.add(scaleBase);
+
+// Portafilter (moves between Grinder -> Tamp Mat -> Espresso Group Head!)
+const portafilterGroup = new THREE.Group();
+const pfBasket = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.22, 24), brushedSteelMat);
+const pfHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.75, 16), walnutWoodMat);
+pfHandle.rotation.x = Math.PI / 2;
+pfHandle.position.z = 0.55;
+portafilterGroup.add(pfBasket, pfHandle);
+
+// Coffee Grounds Mound inside Basket
+const groundsMound = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 24), coffeeGroundsMat);
+groundsMound.position.y = 0.02;
+groundsMound.scale.set(1, 0.01, 1);
+portafilterGroup.add(groundsMound);
+
+portafilterGroup.position.set(-3.2, 1.4, 0.55);
+scene.add(portafilterGroup);
+
+// =========================================================
+// TAMPING STATION & CALIBRATED TAMPER (x = -1.65)
+// =========================================================
+const tampMat = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.95), darkChromeMat);
+tampMat.position.set(-1.65, 1.2, 0.55);
+scene.add(tampMat);
+
+const tamperGroup = new THREE.Group();
+const tamperBase = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.08, 24), brushedSteelMat);
+const tamperHandle = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 20), walnutWoodMat);
+tamperHandle.position.y = 0.22;
+tamperGroup.add(tamperBase, tamperHandle);
+tamperGroup.position.set(-1.65, 1.95, 0.55);
+scene.add(tamperGroup);
+
+// =========================================================
+// STATION 2: DUAL-BOILER ESPRESSO MACHINE (Center: x = 0.3)
+// =========================================================
+const machineGroup = new THREE.Group();
+machineGroup.position.set(0.3, 1.18, -0.35);
+scene.add(machineGroup);
+
+const machineChassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.85, 1.45), brushedSteelMat);
+machineChassis.position.y = 0.92;
+machineChassis.castShadow = true;
+machineGroup.add(machineChassis);
+
+const dripTray = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.75), darkChromeMat);
+dripTray.position.set(0, 0.07, 0.95);
+machineGroup.add(dripTray);
+
+// Group Head
+const groupHead = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.35, 24), brushedSteelMat);
+groupHead.position.set(-0.25, 1.32, 0.85);
+machineGroup.add(groupHead);
+
+// Pressure Gauge
+const gaugeDial = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 24), new THREE.MeshBasicMaterial({ color: 0xf5efe6 }));
+gaugeDial.rotation.x = Math.PI / 2;
+gaugeDial.position.set(0.55, 1.42, 0.74);
+machineGroup.add(gaugeDial);
+
+// Glass Shot Cup under Group Head
+const glassCup = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.42, 24, 1, true), glassMat);
+glassCup.position.set(-0.25, 0.36, 0.85);
+machineGroup.add(glassCup);
+
+const espressoLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.32, 24), espressoLiquidMat);
+espressoLiquid.position.set(-0.25, 0.18, 0.85);
+espressoLiquid.scale.set(1, 0.01, 1);
+machineGroup.add(espressoLiquid);
+
+const cremaLayer = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.22, 0.05, 24), cremaMat);
+cremaLayer.position.set(-0.25, 0.18, 0.85);
+cremaLayer.visible = false;
+machineGroup.add(cremaLayer);
+
+// Falling Espresso Stream
+const espressoStream = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.75, 12), cremaMat);
+espressoStream.position.set(-0.25, 0.75, 0.85);
+espressoStream.visible = false;
+machineGroup.add(espressoStream);
+
+// =========================================================
+// STATION 3: STEAM WAND & MILK PITCHER (Right: x = 2.6)
+// =========================================================
+const steamWand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.85, 12), brushedSteelMat);
+steamWand.position.set(1.05, 1.05, 0.85);
+steamWand.rotation.z = -0.25;
+machineGroup.add(steamWand);
+
+const pitcherGroup = new THREE.Group();
+const pitcherBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.68, 24, 1, true), brushedSteelMat);
+const pitcherBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 24), brushedSteelMat);
+pitcherBase.position.y = -0.33;
+const milkFill = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.30, 0.55, 24), milkMat);
+milkFill.position.y = -0.28;
+milkFill.scale.set(1, 0.01, 1);
+
+pitcherGroup.add(pitcherBody, pitcherBase, milkFill);
+pitcherGroup.position.set(2.55, 1.54, 0.55);
+scene.add(pitcherGroup);
+
+// Steam Particles
+const steamParticles = [];
+const steamGeo = new THREE.SphereGeometry(0.08, 8, 8);
+const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32 });
+for (let i = 0; i < 22; i++) {
+  const p = new THREE.Mesh(steamGeo, steamMat);
+  p.visible = false;
+  scene.add(p);
+  steamParticles.push({ mesh: p, life: Math.random(), vx: 0, vy: 0, vz: 0 });
+}
+
+// =========================================================
+// 3. GAMEPLAY STATE MACHINE & SMOOTH CAMERA GLIDES
+// =========================================================
+let dashboardState = null;
+let currentRecipe = null;
+let currentSteps = [];
+let stepIndex = 0;
+let isHolding = false;
+let stepValue = 0;
+let stepCompleted = false;
+let brewInputs = {};
+
+// Smooth Camera Targets
+const camGoalPos = new THREE.Vector3(0, 3.8, 6.8);
+const camGoalLook = new THREE.Vector3(0, 1.8, 0);
+const camCurrentLook = new THREE.Vector3(0, 1.8, 0);
+
+function setCameraFocus(station) {
+  if (station === 'menu') {
+    camGoalPos.set(0, 3.8, 6.8);
+    camGoalLook.set(0, 1.9, 0);
+  } else if (station === 'grinder') {
+    camGoalPos.set(-3.2, 2.65, 3.1);
+    camGoalLook.set(-3.2, 1.65, 0.3);
+  } else if (station === 'tamp') {
+    camGoalPos.set(-1.65, 2.55, 2.75);
+    camGoalLook.set(-1.65, 1.45, 0.55);
+  } else if (station === 'espresso') {
+    camGoalPos.set(0.05, 2.55, 3.15);
+    camGoalLook.set(0.05, 1.75, 0.45);
+  } else if (station === 'milk') {
+    camGoalPos.set(1.85, 2.55, 2.95);
+    camGoalLook.set(1.65, 1.75, 0.55);
+  }
+}
+
+async function fetchState() {
+  const res = await fetch('/api/state');
+  dashboardState = await res.json();
+  renderTopBar();
+  renderMenuGrid();
+}
+
+function renderTopBar() {
+  if (!dashboardState) return;
+  document.getElementById('hud-balance').textContent = `$${dashboardState.balance.toFixed(2)}`;
+  document.getElementById('hud-served').textContent = dashboardState.totalDrinksServed;
+  document.getElementById('hud-tier').textContent = `${dashboardState.highestUnlockedLevel} / 8`;
+  document.getElementById('btn-grant').style.display = dashboardState.balance < 2.0 ? 'inline-block' : 'none';
+}
+
+function renderMenuGrid() {
+  const grid = document.getElementById('recipe-grid');
+  grid.innerHTML = '';
+  dashboardState.recipes.forEach(r => {
+    const card = document.createElement('div');
+    card.className = `recipe-item ${r.isUnlocked ? 'unlocked' : 'locked'}`;
+    if (r.isUnlocked) {
+      card.onclick = () => startDrink(r);
+    }
+
+    let dotsHtml = '';
+    for (let i = 0; i < 3; i++) {
+      dotsHtml += `<span class="dot ${i < r.masteryCount ? 'filled' : ''}"></span>`;
+    }
+
+    const milkLine = r.requiresMilk
+      ? `Milk: ${r.targetMilkVolumeMl}ml @ ${r.targetMilkTempCelsius}°C (${r.targetAerationSeconds}s foam)`
+      : `Pure Espresso (No Milk)`;
+
+    card.innerHTML = `
+      <div>
+        <div class="recipe-lvl">Level ${r.level} ${r.isUnlocked ? '' : '• LOCKED'}</div>
+        <div class="recipe-name">${r.name}</div>
+        <div class="recipe-specs">
+          Base Price: <strong style="color:var(--green);">$${r.basePrice.toFixed(2)}</strong> (Cost $${r.ingredientCost.toFixed(2)})<br/>
+          Dose: ${r.targetDoseGrams}g | Temp: ${r.targetTempCelsius}°C | Shot: ${r.targetExtractionSeconds}s<br/>
+          ${milkLine}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted);">Mastery (95%+ x3):</div>
+        <div class="mastery-dots">${dotsHtml}</div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function openMenu() {
+  audio.stopLoop();
+  isHolding = false;
+  document.getElementById('result-overlay').style.display = 'none';
+  document.getElementById('station-hud').style.display = 'none';
+  document.getElementById('menu-overlay').style.display = 'flex';
+  document.getElementById('btn-close-menu').style.display = currentRecipe ? 'inline-block' : 'none';
+  setCameraFocus('menu');
+}
+
+function closeMenu() {
+  document.getElementById('menu-overlay').style.display = 'none';
+  if (currentRecipe) {
+    document.getElementById('station-hud').style.display = 'block';
+    setCameraFocus(currentSteps[stepIndex].station);
+  }
+}
+
+async function claimGrant() {
+  const res = await fetch('/api/grant', { method: 'POST' });
+  const data = await res.json();
+  dashboardState = data.state;
+  renderTopBar();
+  audio.playChime(true);
+}
+
+function reset3DProps() {
+  portafilterGroup.position.set(-3.2, 1.4, 0.55);
+  portafilterGroup.rotation.set(0, 0, 0);
+  groundsMound.scale.set(1, 0.01, 1);
+  groundsMound.position.y = 0.02;
+  tamperGroup.position.set(-1.65, 1.95, 0.55);
+  espressoLiquid.scale.set(1, 0.01, 1);
+  espressoLiquid.position.y = 0.18;
+  cremaLayer.visible = false;
+  espressoStream.visible = false;
+  pitcherGroup.position.set(2.55, 1.54, 0.55);
+  milkFill.scale.set(1, 0.01, 1);
+  milkFill.position.y = -0.28;
+  steamParticles.forEach(p => p.mesh.visible = false);
+}
+
+function startDrink(recipe) {
+  if (dashboardState.balance < recipe.ingredientCost) {
+    alert("Not enough funds for ingredients! Click the +$5.00 Training Grant button.");
+    return;
+  }
+
+  audio.init();
+  currentRecipe = recipe;
+  brewInputs = { recipeLevel: recipe.level };
+  reset3DProps();
+
+  // Build sequential steps for this drink
+  currentSteps = [
+    {
+      id: 'grind',
+      station: 'grinder',
+      title: '1. Grind Fresh Coffee Dose',
+      desc: `Hold SPACE or Press & Hold to grind beans onto the scale. Release at ${recipe.targetDoseGrams.toFixed(1)}g.`,
+      min: 0, max: recipe.targetDoseGrams * 1.45,
+      target: recipe.targetDoseGrams,
+      tol: 0.65,
+      unit: 'g',
+      speed: recipe.targetDoseGrams / 2.2, // ~2.2 seconds to reach target
+      mode: 'hold'
+    },
+    {
+      id: 'tamp',
+      station: 'tamp',
+      title: '2. Tamp & Lock Portafilter',
+      desc: 'Hold to press the calibrated tamper straight down into the puck. Release inside the green sweet spot!',
+      min: 0, max: 100,
+      target: 82,
+      tol: 10,
+      unit: '%',
+      speed: 58,
+      mode: 'hold'
+    },
+    {
+      id: 'temp',
+      station: 'espresso',
+      title: '3. Lock PID Boiler Temperature',
+      desc: `Hold to heat the group head boiler. Release right at ${recipe.targetTempCelsius.toFixed(1)}°C!`,
+      min: 84, max: 98,
+      target: recipe.targetTempCelsius,
+      tol: 0.75,
+      unit: '°C',
+      speed: 5.5,
+      mode: 'hold'
+    },
+    {
+      id: 'extract',
+      station: 'espresso',
+      title: '4. Pull Espresso Shot',
+      desc: `Hold to engage the 9-bar pump and watch the golden crema form. Release at ${recipe.targetExtractionSeconds.toFixed(1)}s!`,
+      min: 0, max: recipe.targetExtractionSeconds + 8,
+      target: recipe.targetExtractionSeconds,
+      tol: 1.4,
+      unit: 's',
+      speed: recipe.targetExtractionSeconds / 3.4, // Scaled realistic pacing (~3.4s real time)
+      displayScale: 3.4 / recipe.targetExtractionSeconds,
+      mode: 'hold'
+    }
+  ];
+
+  if (recipe.requiresMilk) {
+    currentSteps.push(
+      {
+        id: 'milkVol',
+        station: 'milk',
+        title: '5. Pour Cold Milk into Pitcher',
+        desc: `Hold to fill the stainless pitcher with cold whole milk. Release at ${recipe.targetMilkVolumeMl}ml.`,
+        min: 0, max: Math.max(260, recipe.targetMilkVolumeMl * 1.4),
+        target: recipe.targetMilkVolumeMl,
+        tol: recipe.targetMilkVolumeMl <= 20 ? 4.5 : 12,
+        unit: 'ml',
+        speed: Math.max(45, recipe.targetMilkVolumeMl / 2.0),
+        mode: 'hold'
+      },
+      {
+        id: 'aeration',
+        station: 'milk',
+        title: '6. Aerate Milk (Surface Microfoam)',
+        desc: `Hold the steam wand tip right at the milk surface for ${recipe.targetAerationSeconds.toFixed(1)}s to introduce silky microfoam.`,
+        min: 0, max: 6.0,
+        target: recipe.targetAerationSeconds,
+        tol: 0.45,
+        unit: 's',
+        speed: 1.0, // 1:1 real seconds for tactile ASMR feel
+        mode: 'hold'
+      },
+      {
+        id: 'milkTemp',
+        station: 'milk',
+        title: '7. Submerge & Steam to Temp',
+        desc: `Swirl the pitcher vortex until it hits ${recipe.targetMilkTempCelsius}°C, then release immediately!`,
+        min: 20, max: 82,
+        target: recipe.targetMilkTempCelsius,
+        tol: 2.8,
+        unit: '°C',
+        speed: 18,
+        mode: 'hold'
+      }
+    );
+  }
+
+  stepIndex = 0;
+  document.getElementById('menu-overlay').style.display = 'none';
+  document.getElementById('result-overlay').style.display = 'none';
+  document.getElementById('station-hud').style.display = 'block';
+  loadStep(0);
+}
+
+function loadStep(idx) {
+  const step = currentSteps[idx];
+  stepValue = step.min;
+  stepCompleted = false;
+  isHolding = false;
+
+  setCameraFocus(step.station);
+
+  // Move 3D props smoothly to active station
+  if (step.id === 'tamp') {
+    portafilterGroup.position.set(-1.65, 1.32, 0.55);
+  } else if (step.id === 'temp' || step.id === 'extract') {
+    // Lock portafilter into group head
+    portafilterGroup.position.set(0.05, 2.28, 0.5);
+    portafilterGroup.rotation.y = 0.35;
+  } else if (step.id === 'aeration' || step.id === 'milkTemp') {
+    // Move pitcher under steam wand
+    pitcherGroup.position.set(1.42, 1.66, 0.5);
+  }
+
+  document.getElementById('step-badge').textContent = `STEP ${idx + 1} OF ${currentSteps.length}`;
+  document.getElementById('active-drink-label').textContent = `${currentRecipe.name} ($${currentRecipe.basePrice.toFixed(2)})`;
+  document.getElementById('step-title').textContent = step.title;
+  document.getElementById('step-desc').textContent = step.desc;
+
+  // Position target green zone on gauge
+  const range = step.max - step.min;
+  const targetPct = ((step.target - step.min) / range) * 100;
+  const tolPct = (step.tol / range) * 100;
+
+  const targetEl = document.getElementById('gauge-target');
+  targetEl.style.left = `${Math.max(0, targetPct - tolPct)}%`;
+  targetEl.style.width = `${Math.min(100, tolPct * 2)}%`;
+
+  document.getElementById('gauge-target-line').style.left = `${targetPct}%`;
+  document.getElementById('readout-target').textContent = `Target: ${step.target.toFixed(step.unit === 'ml' || step.unit === '%' ? 0 : 1)} ${step.unit}`;
+  updateGaugeUI();
+}
+
+function updateGaugeUI() {
+  const step = currentSteps[stepIndex];
+  const pct = Math.min(100, Math.max(0, ((stepValue - step.min) / (step.max - step.min)) * 100));
+  document.getElementById('gauge-fill').style.width = `${pct}%`;
+  const decimals = (step.unit === 'ml' || step.unit === '%') ? 0 : 1;
+  document.getElementById('readout-current').textContent = `Current: ${stepValue.toFixed(decimals)} ${step.unit}`;
+}
+
+function beginHold() {
+  if (document.getElementById('station-hud').style.display !== 'block') return;
+  if (isHolding || stepCompleted) return;
+  isHolding = true;
+  audio.init();
+
+  const step = currentSteps[stepIndex];
+  if (step.id === 'grind') audio.startGrinder();
+  else if (step.id === 'temp' || step.id === 'extract') {
+    audio.startPump();
+    if (step.id === 'extract') espressoStream.visible = true;
+  }
+  else if (step.id === 'aeration') audio.startSteam(true);
+  else if (step.id === 'milkTemp') audio.startSteam(false);
+}
+
+function releaseHold() {
+  if (!isHolding || stepCompleted) return;
+  isHolding = false;
+  stepCompleted = true;
+  audio.stopLoop();
+  espressoStream.visible = false;
+
+  const step = currentSteps[stepIndex];
+
+  if (step.id === 'grind') {
+    brewInputs.actualDoseGrams = stepValue;
+  } else if (step.id === 'tamp') {
+    audio.playTampClick();
+    const diff = Math.abs(stepValue - step.target);
+    brewInputs.tampAccuracy = Math.max(0, 1.0 - (diff / 35.0));
+  } else if (step.id === 'temp') {
+    audio.playLockIn();
+    brewInputs.actualTempCelsius = stepValue;
+  } else if (step.id === 'extract') {
+    brewInputs.actualExtractionSeconds = stepValue;
+  } else if (step.id === 'milkVol') {
+    brewInputs.actualMilkVolumeMl = stepValue;
+  } else if (step.id === 'aeration') {
+    brewInputs.actualAerationSeconds = stepValue;
+  } else if (step.id === 'milkTemp') {
+    brewInputs.actualMilkTempCelsius = stepValue;
+  }
+
+  // Advance to next step or submit to C# backend
+  setTimeout(() => {
+    if (stepIndex + 1 < currentSteps.length) {
+      stepIndex++;
+      loadStep(stepIndex);
+    } else {
+      finishAndScoreDrink();
+    }
+  }, 320);
+}
+
+async function finishAndScoreDrink() {
+  document.getElementById('station-hud').style.display = 'none';
+  setCameraFocus('menu');
+
+  const res = await fetch('/api/brew', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(brewInputs)
+  });
+  const data = await res.json();
+  dashboardState = data.state;
+  const result = data.result;
+
+  renderTopBar();
+  renderMenuGrid();
+  audio.playChime(result.qualifiedForMastery);
+
+  // Populate Result Modal
+  document.getElementById('res-drink-name').textContent = currentRecipe.name;
+  const accEl = document.getElementById('res-accuracy');
+  accEl.textContent = `${result.accuracyPercent.toFixed(1)}%`;
+  accEl.className = `score-big ${result.qualifiedForMastery ? 'mastery' : ''}`;
+  document.getElementById('res-notes').textContent = result.baristaNotes;
+
+  const banner = document.getElementById('res-unlock-banner');
+  if (result.unlockedNextLevel) {
+    banner.style.display = 'block';
+    banner.textContent = `🎉 NEW TIER UNLOCKED: ${result.unlockedRecipeName}!`;
+  } else if (result.qualifiedForMastery) {
+    banner.style.display = 'block';
+    banner.textContent = `⭐ Mastery Credit Earned! (95%+ Accuracy)`;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  document.getElementById('res-price').textContent = `$${result.salePrice.toFixed(2)}`;
+  document.getElementById('res-cost').textContent = `-$${result.ingredientCost.toFixed(2)}`;
+  document.getElementById('res-profit').textContent = `+$${result.netProfit.toFixed(2)}`;
+
+  const list = document.getElementById('res-breakdown');
+  list.innerHTML = '';
+  for (const [k, v] of Object.entries(result.stepScores)) {
+    const row = document.createElement('div');
+    row.className = 'breakdown-row';
+    row.innerHTML = `<span>${k}</span><strong>${v.toFixed(1)}%</strong>`;
+    list.appendChild(row);
+  }
+
+  document.getElementById('result-overlay').style.display = 'flex';
+}
+
+function brewAgain() {
+  if (currentRecipe) startDrink(currentRecipe);
+}
+
+// Keyboard & Pointer Controls
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    beginHold();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    releaseHold();
+  }
+});
+
+const hintBtn = document.getElementById('action-hint');
+hintBtn.addEventListener('mousedown', beginHold);
+window.addEventListener('mouseup', releaseHold);
+hintBtn.addEventListener('touchstart', e => { e.preventDefault(); beginHold(); });
+window.addEventListener('touchend', releaseHold);
+
+// =========================================================
+// 4. ANIMATION LOOP (3D PROPS + GAUGE + STEAM PARTICLES)
+// =========================================================
+let lastTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // Smooth cinematic camera glide
+  camera.position.lerp(camGoalPos, 0.06);
+  camCurrentLook.lerp(camGoalLook, 0.08);
+  camera.lookAt(camCurrentLook);
+
+  // Active step gauge & 3D visual animations
+  if (isHolding && currentSteps[stepIndex]) {
+    const step = currentSteps[stepIndex];
+    stepValue += step.speed * dt;
+
+    // 3D prop visual feedback
+    const progress = Math.min(1.2, (stepValue - step.min) / (step.target - step.min));
+    if (step.id === 'grind') {
+      groundsMound.scale.set(1, Math.max(0.05, progress), 1);
+      groundsMound.position.y = 0.02 + (progress * 0.06);
+      portafilterGroup.position.x = -3.2 + (Math.random() - 0.5) * 0.012;
+    } else if (step.id === 'tamp') {
+      tamperGroup.position.y = 1.95 - (Math.min(1, progress) * 0.45);
+    } else if (step.id === 'extract') {
+      const fillRatio = Math.min(1.0, progress);
+      espressoLiquid.scale.set(1, Math.max(0.05, fillRatio), 1);
+      espressoLiquid.position.y = 0.18 + (fillRatio * 0.14);
+      if (fillRatio > 0.25) {
+        cremaLayer.visible = true;
+        cremaLayer.position.y = 0.18 + (fillRatio * 0.30);
+      }
+    } else if (step.id === 'milkVol') {
+      const milkRatio = Math.min(1.0, progress);
+      milkFill.scale.set(1, Math.max(0.05, milkRatio * 0.85), 1);
+      milkFill.position.y = -0.31 + (milkRatio * 0.22);
+    } else if (step.id === 'aeration' || step.id === 'milkTemp') {
+      // Rising steam particles
+      steamParticles.forEach(p => {
+        p.mesh.visible = true;
+        p.life += dt * 1.6;
+        if (p.life > 1) {
+          p.life = 0;
+          p.mesh.position.set(1.42 + (Math.random() - 0.5) * 0.25, 1.95, 0.5 + (Math.random() - 0.5) * 0.25);
+        } else {
+          p.mesh.position.y += dt * 1.1;
+          p.mesh.scale.setScalar(0.6 + p.life * 1.4);
+        }
+      });
+    }
+
+    if (stepValue >= step.max) {
+      stepValue = step.max;
+      updateGaugeUI();
+      releaseHold();
+    } else {
+      updateGaugeUI();
+    }
+  } else {
+    steamParticles.forEach(p => p.mesh.visible = false);
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+fetchState();
+animate(performance.now());
+</script>
+</body>
+</html>

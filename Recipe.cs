@@ -1,86 +1,131 @@
-using System;
-using System.Collections.Generic;
+namespace BaristaTrainer3D;
 
-namespace BaristaTrainer
+public class Recipe
 {
-    public enum MilkTexture
+    public int Level { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public double BasePrice { get; set; }
+    public double IngredientCost { get; set; }
+    public double TargetDoseGrams { get; set; }
+    public double TargetTempCelsius { get; set; }
+    public double TargetExtractionSeconds { get; set; }
+    public bool RequiresMilk { get; set; }
+    public double TargetMilkVolumeMl { get; set; }
+    public double TargetMilkTempCelsius { get; set; }
+    public double TargetAerationSeconds { get; set; }
+    public bool HasChocolate { get; set; }
+
+    public static List<Recipe> GetAllRecipes()
     {
-        None,
-        ThickDollopFoam,
-        ThinMicrofoam,
-        ThickWetFoam,
-        SilkyMicrofoam,
-        LightMicrofoam,
-        LightMicrofoamChocolate
-    }
-
-    public class Recipe
-    {
-        public int Level { get; }
-        public string Name { get; }
-        public double TargetDoseGrams { get; }
-        public double TargetWaterTempC { get; }
-        public double TargetExtractionSeconds { get; }
-        public double TargetMilkVolumeMl { get; }
-        public double TargetMilkTempC { get; }
-        public MilkTexture RequiredTexture { get; }
-        public decimal BaseSellingPrice { get; }
-        public decimal IngredientCost { get; }
-
-        public bool RequiresMilk => TargetMilkVolumeMl > 0;
-
-        public Recipe(
-            int level,
-            string name,
-            double doseGrams,
-            double waterTempC,
-            double extractionSeconds,
-            double milkVolumeMl,
-            double milkTempC,
-            MilkTexture requiredTexture,
-            decimal baseSellingPrice,
-            decimal ingredientCost)
+        return new List<Recipe>
         {
-            Level = level;
-            Name = name;
-            TargetDoseGrams = doseGrams;
-            TargetWaterTempC = waterTempC;
-            TargetExtractionSeconds = extractionSeconds;
-            TargetMilkVolumeMl = milkVolumeMl;
-            TargetMilkTempC = milkTempC;
-            RequiredTexture = requiredTexture;
-            BaseSellingPrice = baseSellingPrice;
-            IngredientCost = ingredientCost;
-        }
-
-        public static List<Recipe> GetAllRecipes()
-        {
-            return new List<Recipe>
+            new Recipe
             {
-                new Recipe(1, "Single Espresso", 9.0,  93.0, 28.0, 0.0,   0.0,  MilkTexture.None,                    3.50m, 0.18m),
-                new Recipe(2, "Double Espresso", 18.0, 93.0, 28.0, 0.0,   0.0,  MilkTexture.None,                    4.00m, 0.36m),
-                new Recipe(3, "Macchiato",       18.0, 93.0, 28.0, 15.0,  60.0, MilkTexture.ThickDollopFoam,         4.25m, 0.38m),
-                new Recipe(4, "Cortado",         18.0, 93.0, 28.0, 60.0,  55.0, MilkTexture.ThinMicrofoam,           4.50m, 0.42m),
-                new Recipe(5, "Cappuccino",      18.0, 93.0, 28.0, 120.0, 65.0, MilkTexture.ThickWetFoam,            4.75m, 0.48m),
-                new Recipe(6, "Flat White",      18.0, 93.0, 21.0, 120.0, 60.0, MilkTexture.SilkyMicrofoam,          4.75m, 0.48m),
-                new Recipe(7, "Latte",           18.0, 93.0, 28.0, 200.0, 65.0, MilkTexture.LightMicrofoam,          5.00m, 0.56m),
-                new Recipe(8, "Mocha",           18.0, 93.0, 28.0, 200.0, 65.0, MilkTexture.LightMicrofoamChocolate, 5.50m, 0.79m)
-            };
-        }
-
-        public static string FormatTextureName(MilkTexture texture)
-        {
-            return texture switch
+                Level = 1,
+                Name = "Single Espresso",
+                BasePrice = 3.00,
+                IngredientCost = 0.28,
+                TargetDoseGrams = 9.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 27.0,
+                RequiresMilk = false
+            },
+            new Recipe
             {
-                MilkTexture.None => "None",
-                MilkTexture.ThickDollopFoam => "Thick Dollop Foam",
-                MilkTexture.ThinMicrofoam => "Thin Microfoam",
-                MilkTexture.ThickWetFoam => "Thick Wet Foam",
-                MilkTexture.SilkyMicrofoam => "Silky Microfoam",
-                MilkTexture.LightMicrofoam => "Light Microfoam",
-                MilkTexture.LightMicrofoamChocolate => "Light Microfoam + Chocolate",
-                _ => texture.ToString()
-            };
-        }
+                Level = 2,
+                Name = "Double Espresso",
+                BasePrice = 3.75,
+                IngredientCost = 0.45,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 28.0,
+                RequiresMilk = false
+            },
+            new Recipe
+            {
+                Level = 3,
+                Name = "Macchiato",
+                BasePrice = 4.25,
+                IngredientCost = 0.38,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 28.0,
+                RequiresMilk = true,
+                TargetMilkVolumeMl = 15.0,
+                TargetMilkTempCelsius = 60.0,
+                TargetAerationSeconds = 1.5
+            },
+            new Recipe
+            {
+                Level = 4,
+                Name = "Cortado",
+                BasePrice = 4.50,
+                IngredientCost = 0.42,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 28.0,
+                RequiresMilk = true,
+                TargetMilkVolumeMl = 60.0,
+                TargetMilkTempCelsius = 55.0,
+                TargetAerationSeconds = 1.5
+            },
+            new Recipe
+            {
+                Level = 5,
+                Name = "Cappuccino",
+                BasePrice = 4.75,
+                IngredientCost = 0.48,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 28.0,
+                RequiresMilk = true,
+                TargetMilkVolumeMl = 120.0,
+                TargetMilkTempCelsius = 65.0,
+                TargetAerationSeconds = 4.0
+            },
+            new Recipe
+            {
+                Level = 6,
+                Name = "Flat White",
+                BasePrice = 4.75,
+                IngredientCost = 0.48,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 21.0,
+                RequiresMilk = true,
+                TargetMilkVolumeMl = 120.0,
+                TargetMilkTempCelsius = 60.0,
+                TargetAerationSeconds = 1.5
+            },
+            new Recipe
+            {
+                Level = 7,
+                Name = "Latte",
+                BasePrice = 5.00,
+                IngredientCost = 0.56,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 28.0,
+                RequiresMilk = true,
+                TargetMilkVolumeMl = 200.0,
+                TargetMilkTempCelsius = 65.0,
+                TargetAerationSeconds = 2.5
+            },
+            new Recipe
+            {
+                Level = 8,
+                Name = "Mocha",
+                BasePrice = 5.50,
+                IngredientCost = 0.79,
+                TargetDoseGrams = 18.0,
+                TargetTempCelsius = 93.0,
+                TargetExtractionSeconds = 28.0,
+                RequiresMilk = true,
+                TargetMilkVolumeMl = 200.0,
+                TargetMilkTempCelsius = 65.0,
+                TargetAerationSeconds = 2.5,
+                HasChocolate = true
+            }
+        };
     }
 }

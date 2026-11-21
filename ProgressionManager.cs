@@ -1,79 +1,105 @@
-using System;
-using System.Collections.Generic;
+namespace BaristaTrainer3D;
 
-namespace BaristaTrainer
+public class PlayerState
 {
-    public class ProgressionManager
+    public double Balance { get; set; } = 15.00;
+    public int HighestUnlockedLevel { get; set; } = 1;
+    public Dictionary<int, int> MasteryCounts { get; set; } = new();
+    public int TotalDrinksServed { get; set; } = 0;
+    public double TotalRevenue { get; set; } = 0.0;
+}
+
+public class ProgressionManager
+{
+    private readonly PlayerState _state = new();
+    private readonly List<Recipe> _recipes = Recipe.GetAllRecipes();
+
+    public ProgressionManager()
     {
-        public const double MasteryThreshold = 0.95;
-        public const int RequiredMasteryCount = 3;
-
-        public decimal Balance { get; private set; }
-        public int HighestUnlockedLevel { get; private set; }
-        private readonly Dictionary<int, int> _masteryCounts;
-
-        public ProgressionManager(decimal startingBalance = 20.00m)
+        foreach (var r in _recipes)
         {
-            Balance = startingBalance;
-            HighestUnlockedLevel = 1;
-            _masteryCounts = new Dictionary<int, int>();
+            _state.MasteryCounts[r.Level] = 0;
+        }
+    }
 
-            for (int level = 1; level <= 8; level++)
+    public object GetDashboardState()
+    {
+        var menu = _recipes.Select(r => new
+        {
+            r.Level,
+            r.Name,
+            r.BasePrice,
+            r.IngredientCost,
+            r.TargetDoseGrams,
+            r.TargetTempCelsius,
+            r.TargetExtractionSeconds,
+            r.RequiresMilk,
+            r.TargetMilkVolumeMl,
+            r.TargetMilkTempCelsius,
+            r.TargetAerationSeconds,
+            r.HasChocolate,
+            IsUnlocked = r.Level <= _state.HighestUnlockedLevel,
+            MasteryCount = _state.MasteryCounts.GetValueOrDefault(r.Level, 0)
+        });
+
+        return new
+        {
+            Balance = Math.Round(_state.Balance, 2),
+            _state.HighestUnlockedLevel,
+            _state.TotalDrinksServed,
+            TotalRevenue = Math.Round(_state.TotalRevenue, 2),
+            Recipes = menu
+        };
+    }
+
+    public BrewResult ProcessBrew(BrewSubmission submission)
+    {
+        var recipe = _recipes.FirstOrDefault(r => r.Level == submission.RecipeLevel);
+        if (recipe == null)
+            return new BrewResult { Success = false, Message = "Recipe not found." };
+
+        if (recipe.Level > _state.HighestUnlockedLevel)
+            return new BrewResult { Success = false, Message = "Recipe is locked." };
+
+        if (_state.Balance < recipe.IngredientCost)
+            return new BrewResult { Success = false, Message = "Insufficient balance for ingredients." };
+
+        // Deduct ingredient cost and evaluate
+        _state.Balance -= recipe.IngredientCost;
+        var result = BrewEvaluator.Evaluate(recipe, submission);
+
+        // Credit sale revenue
+        _state.Balance = Math.Round(_state.Balance + result.SalePrice, 2);
+        _state.TotalDrinksServed++;
+        _state.TotalRevenue = Math.Round(_state.TotalRevenue + result.SalePrice, 2);
+
+        if (result.QualifiedForMastery)
+        {
+            int current = _state.MasteryCounts.GetValueOrDefault(recipe.Level, 0);
+            if (current < 3)
             {
-                _masteryCounts[level] = 0;
+                current++;
+                _state.MasteryCounts[recipe.Level] = current;
+            }
+
+            if (current >= 3 && recipe.Level == _state.HighestUnlockedLevel && _state.HighestUnlockedLevel < _recipes.Count)
+            {
+                _state.HighestUnlockedLevel++;
+                var nextRecipe = _recipes.First(r => r.Level == _state.HighestUnlockedLevel);
+                result.UnlockedNextLevel = true;
+                result.UnlockedRecipeName = nextRecipe.Name;
             }
         }
 
-        public bool IsUnlocked(int level)
+        return result;
+    }
+
+    public double ClaimTrainingGrant()
+    {
+        if (_state.Balance < 2.00)
         {
-            return level <= HighestUnlockedLevel;
+            _state.Balance = Math.Round(_state.Balance + 5.00, 2);
         }
-
-        public int GetMasteryCount(int level)
-        {
-            return _masteryCounts.TryGetValue(level, out int count) ? count : 0;
-        }
-
-        public bool TryPayForIngredients(decimal cost)
-        {
-            if (Balance < cost)
-            {
-                return false;
-            }
-
-            Balance -= cost;
-            return true;
-        }
-
-        public void AddEarnings(decimal amount)
-        {
-            Balance += amount;
-        }
-
-        public void AddEmergencyBailout(decimal amount = 5.00m)
-        {
-            Balance += amount;
-        }
-
-        public bool RecordBrewResult(int level, double overallAccuracy)
-        {
-            if (overallAccuracy < MasteryThreshold)
-            {
-                return false;
-            }
-
-            if (_masteryCounts[level] < RequiredMasteryCount)
-            {
-                _masteryCounts[level]++;
-            }
-
-            if (_masteryCounts[level] >= RequiredMasteryCount && level == HighestUnlockedLevel && HighestUnlockedLevel < 8)
-            {
-                HighestUnlockedLevel++;
-                return true;
-            }
-
-            return false;
-        }
+        return _state.Balance;
     }
 }
