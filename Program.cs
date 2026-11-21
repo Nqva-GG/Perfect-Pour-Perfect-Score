@@ -13,6 +13,12 @@ app.MapGet("/api/state", (ProgressionManager manager) =>
     return Results.Ok(manager.GetDashboardState());
 });
 
+app.MapPost("/api/customer/next", (ProgressionManager manager) =>
+{
+    manager.NextCustomer();
+    return Results.Ok(manager.GetDashboardState());
+});
+
 app.MapPost("/api/brew", (BrewSubmission submission, ProgressionManager manager) =>
 {
     var result = manager.ProcessBrew(submission);
@@ -33,9 +39,9 @@ app.MapPost("/api/grant", (ProgressionManager manager) =>
     });
 });
 
-Console.WriteLine("=================================================");
-Console.WriteLine("  PERFECT POUR, PERFECT SCORE - 3D CAFE EDITION  ");
-Console.WriteLine("  Open the forwarded browser URL to play in 3D!  ");
-Console.WriteLine("=================================================");
+Console.WriteLine("==========================================================");
+Console.WriteLine("  PERFECT POUR, PERFECT SCORE - CINEMATIC 3D CAFE EDITION ");
+Console.WriteLine("  Open the forwarded browser URL to start your shift!     ");
+Console.WriteLine("==========================================================");
 
 app.Run();

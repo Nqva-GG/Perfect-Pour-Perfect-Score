@@ -13,6 +13,7 @@ public class ProgressionManager
 {
     private readonly PlayerState _state = new();
     private readonly List<Recipe> _recipes = Recipe.GetAllRecipes();
+    private CustomerOrder _currentCustomer;
 
     public ProgressionManager()
     {
@@ -20,6 +21,7 @@ public class ProgressionManager
         {
             _state.MasteryCounts[r.Level] = 0;
         }
+        _currentCustomer = CustomerOrderGenerator.Generate(_recipes, _state.HighestUnlockedLevel);
     }
 
     public object GetDashboardState()
@@ -42,14 +44,26 @@ public class ProgressionManager
             MasteryCount = _state.MasteryCounts.GetValueOrDefault(r.Level, 0)
         });
 
+        int timePhaseIndex = (_state.TotalDrinksServed / 2) % 4;
+        string[] phaseNames = { "Morning Golden Hour", "Warm Afternoon", "Amber Sunset", "Cozy Night Shift" };
+
         return new
         {
             Balance = Math.Round(_state.Balance, 2),
             _state.HighestUnlockedLevel,
             _state.TotalDrinksServed,
             TotalRevenue = Math.Round(_state.TotalRevenue, 2),
+            TimePhaseIndex = timePhaseIndex,
+            TimePhaseName = phaseNames[timePhaseIndex],
+            CurrentCustomer = _currentCustomer,
             Recipes = menu
         };
+    }
+
+    public CustomerOrder NextCustomer()
+    {
+        _currentCustomer = CustomerOrderGenerator.Generate(_recipes, _state.HighestUnlockedLevel);
+        return _currentCustomer;
     }
 
     public BrewResult ProcessBrew(BrewSubmission submission)
@@ -61,17 +75,20 @@ public class ProgressionManager
         if (recipe.Level > _state.HighestUnlockedLevel)
             return new BrewResult { Success = false, Message = "Recipe is locked." };
 
-        if (_state.Balance < recipe.IngredientCost)
+        if (!submission.IsTutorial && _state.Balance < recipe.IngredientCost)
             return new BrewResult { Success = false, Message = "Insufficient balance for ingredients." };
 
-        // Deduct ingredient cost and evaluate
-        _state.Balance -= recipe.IngredientCost;
+        if (!submission.IsTutorial)
+        {
+            _state.Balance -= recipe.IngredientCost;
+        }
+
         var result = BrewEvaluator.Evaluate(recipe, submission);
 
-        // Credit sale revenue
-        _state.Balance = Math.Round(_state.Balance + result.SalePrice, 2);
+        double totalCredit = result.SalePrice + result.TipEarned;
+        _state.Balance = Math.Round(_state.Balance + totalCredit, 2);
         _state.TotalDrinksServed++;
-        _state.TotalRevenue = Math.Round(_state.TotalRevenue + result.SalePrice, 2);
+        _state.TotalRevenue = Math.Round(_state.TotalRevenue + totalCredit, 2);
 
         if (result.QualifiedForMastery)
         {
@@ -89,6 +106,11 @@ public class ProgressionManager
                 result.UnlockedNextLevel = true;
                 result.UnlockedRecipeName = nextRecipe.Name;
             }
+        }
+
+        if (submission.IsCustomerOrder)
+        {
+            _currentCustomer = CustomerOrderGenerator.Generate(_recipes, _state.HighestUnlockedLevel);
         }
 
         return result;
