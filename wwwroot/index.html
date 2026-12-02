@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perfect Pour, Perfect Score — 3D Specialty Cafe</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #140e0a;
+      --glass: rgba(20, 14, 10, 0.86);
+      --glass-strong: rgba(24, 17, 12, 0.96);
+      --border: rgba(226, 155, 75, 0.36);
+      --amber: #e29b4b;
+      --amber-glow: #ffbe6b;
+      --cream: #f7efe6;
+      --muted: #b5a393;
+      --green: #69c983;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg-dark);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--cream);
+    }
+
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+
+    /* CINEMATIC LETTERBOX & OPENING CUTSCENE */
+    .letterbox-bar {
+      position: fixed; left: 0; right: 0; height: 0vh;
+      background: #070504; z-index: 40;
+      transition: height 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    #letterbox-top { top: 0; border-bottom: 1px solid rgba(226,155,75,0.25); }
+    #letterbox-bot { bottom: 0; border-top: 1px solid rgba(226,155,75,0.25); }
+    body.cutscene-active #letterbox-top,
+    body.cutscene-active #letterbox-bot { height: 11vh; }
+
+    #cutscene-vignette {
+      position: fixed; inset: 0; z-index: 39; pointer-events: none;
+      background: radial-gradient(circle at center, transparent 48%, rgba(5,3,2,0.8) 100%);
+      opacity: 0; transition: opacity 0.6s ease;
+    }
+    body.cutscene-active #cutscene-vignette { opacity: 1; }
+
+    #cutscene-title-card {
+      position: fixed; top: 16vh; left: 50%; transform: translateX(-50%);
+      z-index: 44; text-align: center; pointer-events: none;
+      opacity: 0; transition: opacity 0.7s ease;
+    }
+    body.cutscene-active #cutscene-title-card.visible { opacity: 1; }
+    .title-card-sub {
+      font-size: 11px; letter-spacing: 4px; text-transform: uppercase;
+      color: var(--amber-glow); font-weight: 700; margin-bottom: 6px;
+    }
+    .title-card-main {
+      font-size: 32px; font-weight: 800; letter-spacing: 1.5px;
+      color: #fffaf2; text-shadow: 0 4px 24px rgba(0,0,0,0.95);
+    }
+
+    #cutscene-caption-box {
+      position: fixed; bottom: 13.5vh; left: 50%; transform: translateX(-50%);
+      z-index: 45; text-align: center; width: 92%; max-width: 720px;
+      pointer-events: none; opacity: 0; transition: opacity 0.4s ease;
+    }
+    body.cutscene-active #cutscene-caption-box { opacity: 1; }
+    .cutscene-kicker {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 2.5px;
+      color: var(--amber-glow); font-weight: 700; margin-bottom: 6px;
+    }
+    .cutscene-text {
+      font-size: 16.5px; font-weight: 600; color: #fff8ef;
+      background: rgba(16, 11, 7, 0.84);
+      backdrop-filter: blur(8px);
+      padding: 10px 22px; border-radius: 14px;
+      border: 1px solid var(--border);
+      display: inline-block;
+    }
+    .cutscene-progress { display: flex; justify-content: center; gap: 8px; margin-top: 9px; }
+    .cutscene-dot {
+      width: 26px; height: 3px; border-radius: 2px;
+      background: rgba(255,255,255,0.22); transition: all 0.3s;
+    }
+    .cutscene-dot.active { background: var(--amber-glow); width: 42px; }
+
+    #btn-skip-cutscene {
+      position: fixed; top: 13.5vh; right: 24px; z-index: 46;
+      display: none; pointer-events: auto;
+      background: rgba(25, 18, 13, 0.9);
+      border: 1px solid rgba(255, 190, 107, 0.45);
+      color: var(--amber-glow); font-weight: 700; padding: 7px 14px;
+    }
+    body.cutscene-active #btn-skip-cutscene { display: block; }
+
+    /* BUTTONS */
+    button {
+      background: linear-gradient(135deg, #cf8236, #9d581b);
+      color: #fff; border: 1px solid rgba(255,220,180,0.32);
+      padding: 8px 13px; border-radius: 10px;
+      font-weight: 600; font-size: 12.5px; cursor: pointer;
+      transition: transform 0.1s, filter 0.15s, background 0.2s;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.13); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.ghost {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    button.active-green {
+      background: linear-gradient(135deg, #4b9464, #2f6c44);
+      border-color: var(--green);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 190, 107, 0.7); border-color: #ffbe6b; }
+      50% { box-shadow: 0 0 18px 4px rgba(255, 190, 107, 0.95); border-color: #fff; }
+    }
+    button.tutorial-highlight {
+      animation: pulseGlow 1.15s infinite;
+    }
+
+    /* ULTRA-COMPACT TOP MICRO-BAR */
+    #compact-top {
+      position: fixed; top: 14px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      z-index: 15; pointer-events: none; gap: 10px;
+      transition: opacity 0.35s;
+    }
+    body.cutscene-active #compact-top { opacity: 0; pointer-events: none; }
+
+    .micro-pill {
+      pointer-events: auto;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      border-radius: 999px;
+      padding: 7px 14px;
+      display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+      max-width: 100%;
+    }
+    .avatar-dot {
+      width: 28px; height: 28px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 13px; color: #140e0a; flex-shrink: 0;
+    }
+    .ticket-summary { display: flex; flex-direction: column; cursor: pointer; }
+    .ticket-main { font-size: 13px; font-weight: 700; color: var(--cream); white-space: nowrap; }
+    .ticket-specs { font-size: 11px; color: var(--amber-glow); font-family: monospace; white-space: nowrap; }
+
+    /* EXPANDABLE GUEST QUOTE POPOVER */
+    #ticket-popover {
+      position: fixed; top: 64px; left: 16px; z-index: 20;
+      width: 340px; max-width: calc(100vw - 32px);
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.65);
+      display: none;
+    }
+
+    /* COMPACT INTERACTIVE BARISTA ACADEMY COACH CARD */
+    #academy-card {
+      position: fixed; top: 66px; left: 50%; transform: translateX(-50%);
+      z-index: 18; width: 92%; max-width: 580px;
+      background: rgba(26, 18, 12, 0.94);
+      border: 1.5px solid var(--amber-glow);
+      backdrop-filter: blur(12px);
+      border-radius: 16px; padding: 11px 16px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.72);
+      display: none; flex-direction: column; gap: 5px;
+    }
+    .academy-top {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .academy-badge {
+      font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px;
+      text-transform: uppercase; color: var(--amber-glow);
+    }
+    .academy-goal {
+      font-size: 13.5px; font-weight: 700; color: #fffaf2;
+    }
+    .academy-why {
+      font-size: 11.5px; color: var(--muted); line-height: 1.35;
+    }
+    .academy-bar-bg {
+      height: 4px; background: rgba(255,255,255,0.12); border-radius: 2px; overflow: hidden; margin-top: 3px;
+    }
+    .academy-bar-fill {
+      height: 100%; background: var(--green); width: 0%; transition: width 0.3s ease;
+    }
+
+    /* TOP-DOWN LATTE ART INTERACTIVE OVERLAY (STEP 7) */
+    #latte-art-pad {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -52%);
+      z-index: 17; display: none; flex-direction: column; align-items: center; gap: 8px;
+      pointer-events: auto;
+    }
+    #art-canvas {
+      width: 210px; height: 210px; border-radius: 50%;
+      border: 3px solid rgba(255, 225, 190, 0.65);
+      box-shadow: 0 16px 45px rgba(0,0,0,0.75), inset 0 0 22px rgba(0,0,0,0.5);
+      cursor: crosshair; touch-action: none;
+    }
+    .art-hint {
+      font-size: 11.5px; font-weight: 700; color: #fff8ef;
+      background: rgba(20, 14, 10, 0.88); padding: 4px 12px;
+      border-radius: 999px; border: 1px solid var(--border);
+    }
+
+    /* COMPACT BOTTOM SINGLE-STEP WORKBENCH DOCK */
+    #bottom-dock {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 15; width: 94%; max-width: 680px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      border-radius: 20px; padding: 12px 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+      display: flex; flex-direction: column; gap: 10px;
+      transition: opacity 0.35s;
+    }
+    body.cutscene-active #bottom-dock { opacity: 0; pointer-events: none; }
+
+    .step-rail {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      overflow-x: auto; padding-bottom: 2px;
+    }
+    .rail-pill {
+      flex: 1; text-align: center; font-size: 10.5px; font-weight: 700;
+      padding: 4px 6px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); color: var(--muted);
+      cursor: pointer; white-space: nowrap; transition: all 0.2s;
+      border: 1px solid transparent;
+    }
+    .rail-pill.active {
+      background: rgba(226, 155, 75, 0.22);
+      border-color: var(--amber-glow);
+      color: var(--amber-glow);
+    }
+    .rail-pill.done {
+      color: var(--green);
+      background: rgba(105, 201, 131, 0.1);
+    }
+
+    .dock-body {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .dock-info { flex: 1; min-width: 195px; }
+    .dock-step-title { font-size: 13.5px; font-weight: 700; color: var(--cream); }
+    .dock-step-sub { font-size: 11.5px; color: var(--amber-glow); font-family: monospace; margin-top: 2px; }
+
+    .dock-controls {
+      display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    }
+
+    input[type="range"] { width: 110px; accent-color: var(--amber); cursor: pointer; }
+
+    /* CLEAN MODAL DRAWERS */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 35;
+      background: rgba(12, 8, 5, 0.78);
+      backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center;
+      padding: 18px;
+    }
+    .modal-card {
+      width: 100%; max-width: 520px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      border-radius: 20px; padding: 22px;
+      max-height: 85vh; overflow-y: auto;
+      box-shadow: 0 25px 65px rgba(0,0,0,0.8);
+    }
+
+    .menu-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .menu-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer; transition: 0.15s;
+    }
+    .menu-row:hover:not(.locked) { border-color: var(--amber); background: rgba(226,155,75,0.1); }
+    .menu-row.selected { border-color: var(--amber-glow); background: rgba(226,155,75,0.18); }
+    .menu-row.locked { opacity: 0.45; cursor: not-allowed; }
+
+    .score-big {
+      font-size: 42px; font-weight: 800; text-align: center;
+      color: var(--amber-glow); margin: 4px 0;
+    }
+    .score-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      margin: 12px 0; font-size: 12px;
+    }
+    .score-cell {
+      background: rgba(255,255,255,0.04); padding: 6px 10px;
+      border-radius: 8px; display: flex; justify-content: space-between;
+    }
+  </style>
+</head>
+<body class="cutscene-active">
+  <div id="canvas-container"></div>
+  <div id="cutscene-vignette"></div>
+
+  <!-- LETTERBOX BARS & CUTSCENE HUD -->
+  <div id="letterbox-top" class="letterbox-bar"></div>
+  <div id="letterbox-bot" class="letterbox-bar"></div>
+
+  <div id="cutscene-title-card">
+    <div class="title-card-sub">THIRD-WAVE ESPRESSO BAR</div>
+    <div class="title-card-main">PERFECT POUR, PERFECT SCORE</div>
+  </div>
+
+  <div id="cutscene-caption-box">
+    <div id="cutscene-kicker" class="cutscene-kicker">06:30 AM — OPENING SHIFT</div>
+    <div id="cutscene-text" class="cutscene-text">Warm Edison pendants glow over the walnut bar as the dual-boiler reaches 93°C...</div>
+    <div class="cutscene-progress">
+      <div id="cs-dot-0" class="cutscene-dot active"></div>
+      <div id="cs-dot-1" class="cutscene-dot"></div>
+      <div id="cs-dot-2" class="cutscene-dot"></div>
+      <div id="cs-dot-3" class="cutscene-dot"></div>
+    </div>
+  </div>
+  <button id="btn-skip-cutscene" onclick="skipCutscene()">Skip Intro ⏭</button>
+
+  <!-- ULTRA-COMPACT TOP MICRO-BAR -->
+  <div id="compact-top">
+    <div class="micro-pill" onclick="toggleTicketPopover()" title="Click for guest details">
+      <div id="top-avatar" class="avatar-dot" style="background:#c97a63;">M</div>
+      <div class="ticket-summary">
+        <div id="top-ticket-title" class="ticket-main">Maya • Single Espresso (House Standard) ▾</div>
+        <div id="top-ticket-specs" class="ticket-specs">Target: 9.0g • 93°C • 27s</div>
+      </div>
+    </div>
+
+    <div class="micro-pill">
+      <span id="hud-balance" style="font-weight:800;color:var(--green);font-size:13.5px;">$15.00</span>
+      <span id="hud-served" style="font-size:11.5px;color:var(--muted);">0 cups</span>
+      <button class="ghost" style="padding:5px 10px;font-size:11.5px;" onclick="openMenuModal()">☕ Menu</button>
+      <button class="ghost" style="padding:5px 10px;font-size:11.5px;" onclick="startTutorial()">🎓 Academy</button>
+      <button class="ghost" style="padding:5px 10px;font-size:11.5px;" onclick="openGuideModal()">📖 Guide</button>
+      <button id="btn-sound" class="ghost" style="padding:5px 9px;font-size:11.5px;" onclick="toggleSound()">🔊</button>
+      <button class="ghost" style="padding:5px 9px;font-size:11.5px;" onclick="playOpeningCutscene()" title="Replay Intro">🎬</button>
+      <button id="btn-grant" style="display:none;padding:5px 9px;font-size:11.5px;" onclick="claimGrant()">+$5</button>
+    </div>
+  </div>
+
+  <!-- EXPANDABLE GUEST QUOTE POPOVER -->
+  <div id="ticket-popover">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <strong id="pop-name" style="color:var(--amber-glow);font-size:13.5px;">Maya • Architecture Student</strong>
+      <button class="ghost" style="padding:3px 8px;font-size:11px;" onclick="skipCustomer()">Next Guest ↻</button>
+    </div>
+    <div id="pop-dialogue" style="font-size:12.5px;font-style:italic;color:var(--cream);line-height:1.4;margin-bottom:8px;">
+      "Morning! Could I get a Single Espresso?"
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);">
+      <span id="pop-shift">Shift: Morning Golden Hour</span>
+      <button class="ghost" style="padding:3px 8px;font-size:10.5px;" onclick="toggleTicketPopover()">Hide</button>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE BARISTA ACADEMY TUTORIAL CARD -->
+  <div id="academy-card">
+    <div class="academy-top">
+      <span id="academy-badge" class="academy-badge">🎓 BARISTA ACADEMY • LESSON 1 OF 7</span>
+      <button class="ghost" style="padding:2px 9px;font-size:10.5px;" onclick="endTutorial()">Exit Academy</button>
+    </div>
+    <div id="academy-goal" class="academy-goal">Knock out the spent puck and grind 18.0g of fresh beans</div>
+    <div id="academy-why" class="academy-why">Why it matters: Fresh coffee grounds and exact dose weight control water resistance during extraction.</div>
+    <div class="academy-bar-bg"><div id="academy-bar-fill" class="academy-bar-fill"></div></div>
+  </div>
+
+  <!-- TOP-DOWN INTERACTIVE LATTE ART POURING PAD (STEP 7 FOR MILK DRINKS) -->
+  <div id="latte-art-pad">
+    <canvas id="art-canvas" width="210" height="210"></canvas>
+    <div id="art-hint" class="art-hint">Hold & drag inside the crema ring to pour a Heart!</div>
+  </div>
+
+  <!-- COMPACT BOTTOM SINGLE-STEP WORKBENCH DOCK -->
+  <div id="bottom-dock">
+    <div id="step-rail" class="step-rail"></div>
+    <div class="dock-body">
+      <div class="dock-info">
+        <div id="dock-title" class="dock-step-title">Step 1: Knock Puck & Weigh Grind</div>
+        <div id="dock-sub" class="dock-step-sub">Scale: 0.0g / 18.0g • Grind: 5.0 (Sweet Spot)</div>
+      </div>
+      <div id="dock-controls" class="dock-controls"></div>
+    </div>
+  </div>
+
+  <!-- WELCOME MODAL -->
+  <div id="welcome-modal" class="modal-backdrop">
+    <div class="modal-card" style="text-align:center;">
+      <div class="cutscene-kicker">UPDATE 3 • LIVE 3D TELEMETRY & LATTE ART</div>
+      <h2 style="margin:6px 0 8px;color:var(--amber-glow);">Welcome to Your Espresso Bar</h2>
+      <p style="font-size:13.5px;color:var(--muted);line-height:1.5;margin-bottom:18px;">
+        Read live weights directly on the 3D scale, watch the brass pressure gauge climb to 9 bars, steam a milk vortex, and pour top-down latte art. New here? Take the 2-minute interactive Cappuccino Certification!
+      </p>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        <button onclick="closeWelcome(true)">🎓 Start Interactive Barista Academy (Cappuccino)</button>
+        <button class="ghost" onclick="closeWelcome(false)">☕ Jump Straight Into Guest Orders</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MENU & PRACTICE MODAL -->
+  <div id="menu-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;color:var(--amber-glow);">☕ Cafe Menu & Mastery</h3>
+        <button class="ghost" style="padding:4px 10px;" onclick="closeMenuModal()">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button id="btn-mode-guest" class="active-green" style="flex:1;" onclick="setOrderMode(true)">Guest Orders</button>
+        <button id="btn-mode-free" class="ghost" style="flex:1;" onclick="setOrderMode(false)">Free Practice</button>
+        <button class="ghost" onclick="closeMenuModal(); startTutorial();">🎓 Academy</button>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:10px 0 4px;">
+        Score <strong>95%+</strong> three times on your highest unlocked drink to unlock the next tier.
+      </p>
+      <div id="menu-grid" class="menu-grid"></div>
+    </div>
+  </div>
+
+  <!-- FIELD GUIDE MODAL -->
+  <div id="guide-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;color:var(--amber-glow);">📖 Specialty Barista Workflow</h3>
+        <button class="ghost" style="padding:4px 10px;" onclick="closeGuideModal()">✕</button>
+      </div>
+      <div style="font-size:13px;line-height:1.55;color:var(--cream);display:flex;flex-direction:column;gap:8px;">
+        <div><strong>1. Knock & Grind:</strong> Tap the knock-box to clear the basket, keep the grind collar near <strong>5.0</strong>, and hold Grind until the 3D digital scale matches the target grams.</div>
+        <div><strong>2. WDT Needle Stir:</strong> Orbit the WDT needles 3 times to remove clumps and flatten the coffee cone.</div>
+        <div><strong>3. Calibrated Tamp:</strong> Press the stainless tamper down firmly to seal the puck.</div>
+        <div><strong>4. Flush & Twist-Lock:</strong> Flush hot water through the group head, then twist-lock the portafilter 45°.</div>
+        <div><strong>5. PID & 9-Bar Pull:</strong> Set Boiler PID temperature, watch the brass pressure gauge sweep to 9 bars, and stop right on the target second.</div>
+        <div><strong>6. Vortex Steam & Purge:</strong> Fill pitcher, aerate at the surface, steam to target temp, and purge the wand.</div>
+        <div><strong>7. Latte Art Pour:</strong> Drag inside the top-down crema ring to draw silky white microfoam art before serving!</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULT MODAL -->
+  <div id="result-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--amber-glow);font-weight:800;">Tasting & Quality Score</div>
+      <div id="res-score" class="score-big">97.2%</div>
+      <div id="res-reaction" style="text-align:center;font-style:italic;color:var(--cream);margin-bottom:6px;font-size:13.5px;"></div>
+      <div id="res-notes" style="text-align:center;font-size:12px;color:var(--amber-glow);margin-bottom:10px;"></div>
+      <div id="res-grid" class="score-grid"></div>
+      <div id="res-finance" style="background:rgba(0,0,0,0.35);padding:10px;border-radius:10px;font-size:13px;display:flex;justify-content:space-between;margin-bottom:12px;"></div>
+      <button style="width:100%;padding:11px;" onclick="closeResultModal()">Continue Shift →</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // PROCEDURAL WEB AUDIO ENGINE (TACTILE CAFE SFX)
+    // =========================================================
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('btn-sound').textContent = soundEnabled ? '🔊' : '🔇';
+    }
+
+    function playTone(freq, duration, type = 'sine', gainVal = 0.08) {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playNoiseBurst(duration, filterFreq = 900, gainVal = 0.06) {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = filterFreq;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start();
+    }
+
+    // =========================================================
+    // GAME & WORKFLOW STATE
+    // =========================================================
+    let appState = null;
+    let isCustomerMode = true;
+    let selectedRecipeLevel = 1;
+    let isTutorial = false;
+    let hasShownWelcome = false;
+    let currentStep = 0; // 0:Knock&Grind, 1:WDT, 2:Tamp, 3:Flush&Lock, 4:Pull, 5:Steam, 6:Art&Serve
+
+    const brew = {
+      puckKnocked: false,
+      grindSetting: 5.0,
+      dose: 0,
+      wdtClicks: 0,
+      tamped: false,
+      flushed: false,
+      locked: false,
+      temp: 93.0,
+      extSeconds: 0,
+      milkVol: 0,
+      aerSeconds: 0,
+      milkTemp: 4.0,
+      purged: false,
+      artScore: 0,
+      artStrokes: 0
+    };
+
+    let grindInterval = null;
+    let extInterval = null;
+    let aerInterval = null;
+    let steamInterval = null;
+
+    // =========================================================
+    // HIGH-CRAFT THREE.JS 3D CAFE SCENE + DYNAMIC 3D DISPLAYS
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x140e0a);
+    scene.fog = new THREE.FogExp2(0x140e0a, 0.036);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    // Lighting & Edison Pendants
+    const ambientLight = new THREE.AmbientLight(0xffe2bd, 0.58);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffcf96, 1.45);
+    keyLight.position.set(4.5, 7, 5);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(0xff8c3b, 1.2, 14);
+    rimLight.position.set(-3.5, 3.8, -2);
+    scene.add(rimLight);
+
+    [-2.0, 0.0, 2.0].forEach(px => {
+      const cord = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 1.8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x111111 })
+      );
+      cord.position.set(px, 3.4, 0.2);
+      scene.add(cord);
+
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.09, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffd28a })
+      );
+      bulb.position.set(px, 2.48, 0.2);
+      scene.add(bulb);
+
+      const pLight = new THREE.PointLight(0xffb85c, 0.55, 5.5);
+      pLight.position.set(px, 2.35, 0.2);
+      scene.add(pLight);
+    });
+
+    // Materials
+    const walnutMat = new THREE.MeshStandardMaterial({ color: 0x3b2212, roughness: 0.48 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe1e6ec, metalness: 0.88, roughness: 0.16 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1a191c, metalness: 0.65, roughness: 0.35 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a14a, metalness: 0.84, roughness: 0.22 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.92 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.1
+    });
+    const coffeePuckMat = new THREE.MeshStandardMaterial({ color: 0x2b170b, roughness: 0.92 });
+    const cremaMat = new THREE.MeshStandardMaterial({ color: 0xc27732, roughness: 0.28 });
+    const espressoDarkMat = new THREE.MeshStandardMaterial({ color: 0x241005, roughness: 0.2 });
+    const milkMat = new THREE.MeshStandardMaterial({ color: 0xfcf8f2, roughness: 0.18 });
+
+    // Counter & Back Wall
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.2, 3.4), walnutMat);
+    counter.position.set(0, -0.6, 0);
+    counter.receiveShadow = true;
+    scene.add(counter);
+
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 7, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x231710, roughness: 0.85 })
+    );
+    backWall.position.set(0, 2.5, -2.2);
+    scene.add(backWall);
+
+    // 3D KNOCK-BOX + SPENT PUCK ANIMATION
+    const knockBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.48), darkMetalMat);
+    knockBox.position.set(-2.95, 0.13, 0.55);
+    scene.add(knockBox);
+    const knockBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.48, 12), rubberMat);
+    knockBar.rotation.z = Math.PI / 2;
+    knockBar.position.set(-2.95, 0.25, 0.55);
+    scene.add(knockBar);
+
+    const spentPuck = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 18), coffeePuckMat);
+    spentPuck.position.set(-2.95, 0.45, 0.55);
+    spentPuck.visible = false;
+    scene.add(spentPuck);
+    let spentPuckTimer = 0;
+
+    // Rubber Tamping Mat
+    const tampMat = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.03, 0.85), rubberMat);
+    tampMat.position.set(-1.35, 0.015, 0.65);
+    scene.add(tampMat);
+
+    // STATION 1: BURR GRINDER + ROTATING GRIND COLLAR + LIVE 3D SCALE DISPLAY
+    const grinderGroup = new THREE.Group();
+    grinderGroup.position.set(-2.25, 0, -0.15);
+    const grinderBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.08, 0.86), darkMetalMat);
+    grinderBase.position.y = 0.54;
+    grinderBase.castShadow = true;
+    grinderGroup.add(grinderBase);
+
+    // Rotating Brass Grind Fineness Collar
+    const grindCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.09, 24), brassMat);
+    grindCollar.position.y = 1.1;
+    grinderGroup.add(grindCollar);
+
+    const hopper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.37, 0.14, 0.66, 24),
+      new THREE.MeshStandardMaterial({ color: 0x3b281c, transparent: true, opacity: 0.72, roughness: 0.1 })
+    );
+    hopper.position.y = 1.46;
+    grinderGroup.add(hopper);
+
+    const beanMass = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.15, 0.44, 20), coffeePuckMat);
+    beanMass.position.y = 1.38;
+    grinderGroup.add(beanMass);
+
+    const chute = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.22, 16), chromeMat);
+    chute.position.set(0, 0.84, 0.44);
+    chute.rotation.x = 0.42;
+    grinderGroup.add(chute);
+    scene.add(grinderGroup);
+
+    // Dynamic Canvas Texture Helper for Live 3D Readouts
+    function createLiveDisplay(width, height, bgHex, textHex, initialText) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+
+      function update(text) {
+        ctx.fillStyle = bgHex;
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = textHex;
+        ctx.font = 'bold ' + Math.floor(height * 0.56) + 'px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, width / 2, height / 2);
+        tex.needsUpdate = true;
+      }
+      update(initialText);
+      return { tex, update };
+    }
+
+    // Live 3D Digital Scale Screen
+    const scaleReadout = createLiveDisplay(256, 96, '#0b1911', '#69c983', '0.0g');
+    const scaleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.58), darkMetalMat);
+    scaleMesh.position.set(-2.25, 0.03, 0.45);
+    scene.add(scaleMesh);
+
+    const scaleScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.12),
+      new THREE.MeshBasicMaterial({ map: scaleReadout.tex })
+    );
+    scaleScreen.rotation.x = -Math.PI / 2.6;
+    scaleScreen.position.set(-2.25, 0.062, 0.72);
+    scene.add(scaleScreen);
+
+    // ANIMATED PORTAFILTER + COFFEE CONE/PUCK
+    const portafilterGroup = new THREE.Group();
+    const pfPosTarget = new THREE.Vector3(-2.25, 0.14, 0.45);
+    let pfRotYTarget = 0;
+    portafilterGroup.position.copy(pfPosTarget);
+
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.16, 24), chromeMat);
+    portafilterGroup.add(basket);
+    const pfHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.66, 16), walnutMat);
+    pfHandle.rotation.x = Math.PI / 2;
+    pfHandle.position.set(0, 0, 0.48);
+    portafilterGroup.add(pfHandle);
+
+    const coffeeBed = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.205, 0.01, 24), coffeePuckMat);
+    coffeeBed.position.y = 0.02;
+    coffeeBed.visible = false;
+    portafilterGroup.add(coffeeBed);
+    scene.add(portafilterGroup);
+
+    // ANIMATED 3D WDT NEEDLE TOOL
+    const wdtGroup = new THREE.Group();
+    wdtGroup.position.set(-1.35, 0.45, 0.65);
+    wdtGroup.visible = false;
+    const wdtHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 16), walnutMat);
+    wdtHandle.position.y = 0.18;
+    wdtGroup.add(wdtHandle);
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2;
+      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.18, 6), chromeMat);
+      needle.position.set(Math.cos(ang) * 0.05, 0, Math.sin(ang) * 0.05);
+      wdtGroup.add(needle);
+    }
+    scene.add(wdtGroup);
+    let wdtSpinTimer = 0;
+
+    // ANIMATED 3D CALIBRATED TAMPER
+    const tamperGroup = new THREE.Group();
+    tamperGroup.position.set(-1.35, 0.52, 0.65);
+    tamperGroup.visible = false;
+    const tampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 24), chromeMat);
+    tamperGroup.add(tampBase);
+    const tampKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.045, 0.2, 16), walnutMat);
+    tampKnob.position.y = 0.12;
+    tamperGroup.add(tampKnob);
+    scene.add(tamperGroup);
+    let tampPressTimer = 0;
+
+    // STATION 2: DUAL-BOILER ESPRESSO MACHINE + LIVE MANOMETER NEEDLE + LIVE PID SCREEN
+    const machineGroup = new THREE.Group();
+    machineGroup.position.set(0.15, 0, -0.35);
+
+    const bodyBox = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.38, 1.25), chromeMat);
+    bodyBox.position.y = 0.69;
+    bodyBox.castShadow = true;
+    machineGroup.add(bodyBox);
+
+    const dripTray = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.14, 0.56), darkMetalMat);
+    dripTray.position.set(0, 0.07, 0.82);
+    machineGroup.add(dripTray);
+
+    const groupHead = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.22, 24), brassMat);
+    groupHead.position.set(-0.22, 0.98, 0.72);
+    machineGroup.add(groupHead);
+
+    // Working Brass Pressure Gauge + Sweeping Needle!
+    const gaugeRim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 24), brassMat);
+    gaugeRim.rotation.x = Math.PI / 2;
+    gaugeRim.position.set(-0.72, 1.06, 0.63);
+    machineGroup.add(gaugeRim);
+
+    const gaugeDial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.135, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfbf5eb })
+    );
+    gaugeDial.position.set(-0.72, 1.06, 0.652);
+    machineGroup.add(gaugeDial);
+
+    const needlePivot = new THREE.Group();
+    needlePivot.position.set(-0.72, 1.06, 0.656);
+    const gaugeNeedle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.11, 0.005),
+      new THREE.MeshBasicMaterial({ color: 0xc93b2b })
+    );
+    gaugeNeedle.position.y = 0.04;
+    needlePivot.add(gaugeNeedle);
+    needlePivot.rotation.z = 1.9; // Resting at 0 bar
+    machineGroup.add(needlePivot);
+    let targetNeedleAngle = 1.9;
+
+    // Live PID & Shot Timer Screen on Machine
+    const pidReadout = createLiveDisplay(256, 112, '#160d07', '#ffbe6b', '93.0°C');
+    const pidDisplay = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.38, 0.17),
+      new THREE.MeshBasicMaterial({ map: pidReadout.tex })
+    );
+    pidDisplay.position.set(0.55, 1.06, 0.635);
+    machineGroup.add(pidDisplay);
+
+    // CLEAR GLASS ESPRESSO CUP
+    const cupGroup = new THREE.Group();
+    cupGroup.position.set(-0.22, 0.29, 0.82);
+    const cupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.15, 0.3, 24), glassMat);
+    cupGroup.add(cupMesh);
+
+    const espressoBody = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.145, 0.01, 24), espressoDarkMat);
+    espressoBody.position.y = -0.13;
+    espressoBody.visible = false;
+    cupGroup.add(espressoBody);
+
+    const cremaLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.18, 0.01, 24), cremaMat);
+    cremaLiquid.position.y = -0.12;
+    cremaLiquid.visible = false;
+    cupGroup.add(cremaLiquid);
+
+    const microfoamLayer = new THREE.Mesh(new THREE.CylinderGeometry(0.198, 0.19, 0.01, 24), milkMat);
+    microfoamLayer.position.y = -0.02;
+    microfoamLayer.visible = false;
+    cupGroup.add(microfoamLayer);
+    machineGroup.add(cupGroup);
+
+    // Twin Espresso Streams
+    const streamGroup = new THREE.Group();
+    streamGroup.position.set(-0.22, 0.62, 0.82);
+    streamGroup.visible = false;
+    [-0.045, 0.045].forEach(sx => {
+      const st = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.009, 0.56, 10),
+        new THREE.MeshBasicMaterial({ color: 0x9b5020 })
+      );
+      st.position.x = sx;
+      streamGroup.add(st);
+    });
+    machineGroup.add(streamGroup);
+
+    // Steam Wand
+    const steamWand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.68, 12), chromeMat);
+    steamWand.position.set(0.68, 0.68, 0.72);
+    steamWand.rotation.z = -0.22;
+    steamWand.rotation.x = 0.18;
+    machineGroup.add(steamWand);
+
+    const steamPuff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.36 })
+    );
+    steamPuff.position.set(0.76, 0.34, 0.82);
+    steamPuff.visible = false;
+    machineGroup.add(steamPuff);
+    scene.add(machineGroup);
+
+    // STATION 3: ANIMATED MILK PITCHER + VORTEX
+    const pitcherGroup = new THREE.Group();
+    const pitcherPosTarget = new THREE.Vector3(1.85, 0.27, 0.45);
+    let pitcherTiltTarget = 0;
+    pitcherGroup.position.copy(pitcherPosTarget);
+
+    const pitcherBody = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.52, 24), chromeMat);
+    pitcherBody.castShadow = true;
+    pitcherGroup.add(pitcherBody);
+
+    const milkFill = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.23, 0.01, 24), milkMat);
+    milkFill.position.y = -0.22;
+    milkFill.visible = false;
+    pitcherGroup.add(milkFill);
+
+    const milkPourStream = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.012, 0.48, 10),
+      milkMat
+    );
+    milkPourStream.position.set(-0.22, 0.06, 0);
+    milkPourStream.rotation.z = 0.55;
+    milkPourStream.visible = false;
+    pitcherGroup.add(milkPourStream);
+    scene.add(pitcherGroup);
+
+    // STYLIZED 3D WALK-UP GUEST SILHOUETTE ACROSS THE PASS
+    const guestGroup = new THREE.Group();
+    guestGroup.position.set(0.3, -0.35, -1.25);
+    const guestBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.36, 1.0, 20),
+      new THREE.MeshStandardMaterial({ color: 0xc97a63, roughness: 0.7 })
+    );
+    guestBody.position.y = 0.9;
+    guestGroup.add(guestBody);
+    const guestHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 20, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.6 })
+    );
+    guestHead.position.y = 1.65;
+    guestGroup.add(guestHead);
+    scene.add(guestGroup);
+
+    // Floating Golden Dust Motes
+    const moteGeo = new THREE.BufferGeometry();
+    const moteCount = 85;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount * 3; i += 3) {
+      motePos[i] = (Math.random() - 0.5) * 9;
+      motePos[i + 1] = Math.random() * 4.2;
+      motePos[i + 2] = (Math.random() - 0.5) * 5;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const motes = new THREE.Points(
+      moteGeo,
+      new THREE.PointsMaterial({ color: 0xffcf87, size: 0.032, transparent: true, opacity: 0.5 })
+    );
+    scene.add(motes);
+
+    // =========================================================
+    // TOP-DOWN INTERACTIVE LATTE ART CANVAS ENGINE
+    // =========================================================
+    const artCanvas = document.getElementById('art-canvas');
+    const artCtx = artCanvas.getContext('2d');
+    let isDrawingArt = false;
+
+    function resetLatteArtCanvas() {
+      // Rich golden-hazelnut crema background
+      const grad = artCtx.createRadialGradient(105, 105, 15, 105, 105, 105);
+      grad.addColorStop(0, '#c87d36');
+      grad.addColorStop(0.75, '#9d561c');
+      grad.addColorStop(1, '#5e2f0d');
+      artCtx.fillStyle = grad;
+      artCtx.fillRect(0, 0, 210, 210);
+
+      // Subtle dashed heart guide in the center
+      artCtx.save();
+      artCtx.strokeStyle = 'rgba(255, 245, 230, 0.38)';
+      artCtx.lineWidth = 2;
+      artCtx.setLineDash([5, 5]);
+      artCtx.beginPath();
+      artCtx.moveTo(105, 145);
+      artCtx.bezierCurveTo(55, 110, 62, 62, 105, 84);
+      artCtx.bezierCurveTo(148, 62, 155, 110, 105, 145);
+      artCtx.stroke();
+      artCtx.restore();
+    }
+
+    function paintMilkAt(clientX, clientY) {
+      const rect = artCanvas.getBoundingClientRect();
+      const x = (clientX - rect.left) * (artCanvas.width / rect.width);
+      const y = (clientY - rect.top) * (artCanvas.height / rect.height);
+
+      const distFromCenter = Math.hypot(x - 105, y - 105);
+      if (distFromCenter > 96) return;
+
+      artCtx.fillStyle = 'rgba(255, 251, 245, 0.88)';
+      artCtx.beginPath();
+      artCtx.arc(x, y, 13, 0, Math.PI * 2);
+      artCtx.fill();
+
+      brew.artStrokes++;
+      // Score rises cleanly as user pours silky foam near center heart zone
+      const centerBonus = distFromCenter < 62 ? 0.045 : 0.02;
+      brew.artScore = Math.min(1.0, +(brew.artScore + centerBonus).toFixed(2));
+
+      microfoamLayer.visible = true;
+      microfoamLayer.scale.y = 8;
+      microfoamLayer.position.y = 0.05;
+      pitcherPosTarget.set(0.32, 0.72, 0.47);
+      pitcherTiltTarget = 0.72;
+      milkPourStream.visible = true;
+
+      if (Math.random() < 0.35) playNoiseBurst(0.12, 850, 0.025);
+      renderDock();
+      updateCoachText();
+    }
+
+    artCanvas.addEventListener('pointerdown', (e) => {
+      isDrawingArt = true;
+      paintMilkAt(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (isDrawingArt) paintMilkAt(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointerup', () => {
+      if (isDrawingArt) {
+        isDrawingArt = false;
+        milkPourStream.visible = false;
+        pitcherPosTarget.set(1.85, 0.27, 0.45);
+        pitcherTiltTarget = 0;
+      }
+    });
+
+    // =========================================================
+    // CAMERA RIG & MULTI-SHOT SKIPPABLE OPENING CUTSCENE
+    // =========================================================
+    const camPosTarget = new THREE.Vector3(0, 2.25, 4.35);
+    const camLookTarget = new THREE.Vector3(0, 0.85, 0);
+    const currentLookAt = new THREE.Vector3(0, 0.85, 0);
+    camera.position.copy(camPosTarget);
+
+    let cutscenePlaying = false;
+    let cutsceneTimers = [];
+
+    const introShots = [
+      {
+        kicker: "06:30 AM — OPENING SHIFT",
+        text: "Warm Edison pendants glow over the walnut bar as the dual-boiler reaches 93°C...",
+        pos: new THREE.Vector3(-3.8, 3.05, 4.9),
+        look: new THREE.Vector3(0, 1.05, -0.4),
+        showTitle: true,
+        duration: 3200
+      },
+      {
+        kicker: "STATION I — LIVE DIGITAL SCALE & GRIND COLLAR",
+        text: "Knock out the old puck, dial in the grind collar, and weigh fresh grounds on the live 3D scale.",
+        pos: new THREE.Vector3(-2.1, 1.55, 2.25),
+        look: new THREE.Vector3(-1.85, 0.65, 0.45),
+        showTitle: false,
+        duration: 3000
+      },
+      {
+        kicker: "STATION II & III — 9-BAR GAUGE & LATTE ART",
+        text: "Watch the brass manometer hit 9 bars, steam silky microfoam, and pour top-down latte art.",
+        pos: new THREE.Vector3(2.2, 1.5, 2.35),
+        look: new THREE.Vector3(0.35, 0.7, 0.35),
+        showTitle: false,
+        duration: 3000
+      },
+      {
+        kicker: "SERVICE READY — BARISTA ACADEMY",
+        text: "Take the interactive Cappuccino certification or serve walk-up regulars right away!",
+        pos: new THREE.Vector3(-2.0, 1.45, 2.25),
+        look: new THREE.Vector3(-2.25, 0.55, 0.4),
+        showTitle: false,
+        duration: 2200
+      }
+    ];
+
+    function playOpeningCutscene() {
+      clearCutsceneTimers();
+      cutscenePlaying = true;
+      document.body.classList.add('cutscene-active');
+      document.getElementById('welcome-modal').style.display = 'none';
+
+      let elapsed = 0;
+      introShots.forEach((shot, idx) => {
+        const t = setTimeout(() => {
+          if (!cutscenePlaying) return;
+          camPosTarget.copy(shot.pos);
+          camLookTarget.copy(shot.look);
+          document.getElementById('cutscene-kicker').textContent = shot.kicker;
+          document.getElementById('cutscene-text').textContent = shot.text;
+          document.getElementById('cutscene-title-card').classList.toggle('visible', shot.showTitle);
+
+          for (let d = 0; d < 4; d++) {
+            document.getElementById('cs-dot-' + d).classList.toggle('active', d === idx);
+          }
+        }, elapsed);
+        cutsceneTimers.push(t);
+        elapsed += shot.duration;
+      });
+
+      cutsceneTimers.push(setTimeout(() => finishOpeningCutscene(), elapsed));
+    }
+
+    function clearCutsceneTimers() {
+      cutsceneTimers.forEach(t => clearTimeout(t));
+      cutsceneTimers = [];
+    }
+
+    function skipCutscene() {
+      clearCutsceneTimers();
+      finishOpeningCutscene();
+    }
+
+    function finishOpeningCutscene() {
+      cutscenePlaying = false;
+      document.body.classList.remove('cutscene-active');
+      document.getElementById('cutscene-title-card').classList.remove('visible');
+      setStep(0);
+
+      if (!hasShownWelcome) {
+        hasShownWelcome = true;
+        document.getElementById('welcome-modal').style.display = 'flex';
+      }
+    }
+
+    // =========================================================
+    // COMPACT SINGLE-STEP WORKFLOW & 3D CHOREOGRAPHY
+    // =========================================================
+    function getStepsForActiveDrink() {
+      const t = getActiveTargets();
+      const milk = t && t.requiresMilk;
+      const steps = [
+        { id: 0, label: '1. Grind' },
+        { id: 1, label: '2. WDT' },
+        { id: 2, label: '3. Tamp' },
+        { id: 3, label: '4. Lock' },
+        { id: 4, label: '5. Pull' }
+      ];
+      if (milk) {
+        steps.push({ id: 5, label: '6. Steam' });
+        steps.push({ id: 6, label: '7. Art' });
+      } else {
+        steps.push({ id: 6, label: '6. Serve' });
+      }
+      return steps;
+    }
+
+    function setStep(stepId) {
+      currentStep = stepId;
+      wdtGroup.visible = (stepId === 1);
+      tamperGroup.visible = (stepId === 2);
+
+      const t = getActiveTargets();
+      const showArtPad = (stepId === 6 && t && t.requiresMilk);
+      document.getElementById('latte-art-pad').style.display = showArtPad ? 'flex' : 'none';
+      if (showArtPad && brew.artStrokes === 0) resetLatteArtCanvas();
+
+      if (stepId === 0) {
+        pfPosTarget.set(-2.25, 0.14, 0.45);
+        pfRotYTarget = 0;
+        camPosTarget.set(-2.05, 1.38, 2.15);
+        camLookTarget.set(-2.35, 0.52, 0.4);
+      } else if (stepId === 1 || stepId === 2) {
+        pfPosTarget.set(-1.35, 0.11, 0.65);
+        pfRotYTarget = 0;
+        camPosTarget.set(-1.35, 1.35, 2.05);
+        camLookTarget.set(-1.35, 0.25, 0.65);
+      } else if (stepId === 3 || stepId === 4) {
+        pfPosTarget.set(-0.07, 0.85, 0.37);
+        pfRotYTarget = brew.locked ? 0.65 : 0;
+        camPosTarget.set(-0.15, 1.28, 2.15);
+        camLookTarget.set(-0.15, 0.65, 0.45);
+      } else if (stepId === 5) {
+        camPosTarget.set(1.35, 1.32, 2.2);
+        camLookTarget.set(1.05, 0.52, 0.55);
+      } else if (stepId === 6) {
+        camPosTarget.set(0.05, 1.65, 1.75);
+        camLookTarget.set(-0.07, 0.35, 0.48);
+      }
+
+      renderDock();
+      updateCoachText();
+    }
+
+    function renderDock() {
+      const t = getActiveTargets();
+      if (!t) return;
+
+      const steps = getStepsForActiveDrink();
+      const railEl = document.getElementById('step-rail');
+      railEl.innerHTML = '';
+      steps.forEach(s => {
+        const div = document.createElement('div');
+        const isDone = isStepCompleted(s.id, t);
+        div.className = 'rail-pill' + (s.id === currentStep ? ' active' : '') + (isDone ? ' done' : '');
+        div.textContent = (isDone && s.id !== currentStep ? '✓ ' : '') + s.label;
+        div.onclick = () => setStep(s.id);
+        railEl.appendChild(div);
+      });
+
+      const titleEl = document.getElementById('dock-title');
+      const subEl = document.getElementById('dock-sub');
+      const ctrlEl = document.getElementById('dock-controls');
+
+      const hlKnock = isTutorial && !brew.puckKnocked ? ' tutorial-highlight' : '';
+      const hlGrind = isTutorial && brew.puckKnocked && Math.abs(brew.dose - t.dose) > 0.5 ? ' tutorial-highlight' : '';
+      const hlNext1 = isTutorial && brew.puckKnocked && Math.abs(brew.dose - t.dose) <= 0.5 ? ' tutorial-highlight' : '';
+
+      if (currentStep === 0) {
+        titleEl.textContent = 'Step 1: Knock Puck & Grind on Live Scale';
+        subEl.textContent = `Scale: ${brew.dose.toFixed(1)}g / ${t.dose.toFixed(1)}g  |  Collar: ${brew.grindSetting.toFixed(1)}`;
+        ctrlEl.innerHTML = `
+          <button class="ghost${hlKnock}" onclick="knockPuck()">🗑 ${brew.puckKnocked ? 'Knocked' : 'Knock Puck'}</button>
+          <button class="ghost" onclick="adjustGrind(-0.5)" title="Finer">−</button>
+          <button class="ghost" onclick="adjustGrind(0.5)" title="Coarser">+</button>
+          <button class="${hlGrind}" onmousedown="startGrinding()" onmouseup="stopGrinding()" onmouseleave="stopGrinding()" ontouchstart="startGrinding()" ontouchend="stopGrinding()">Hold to Grind</button>
+          <button class="ghost${hlNext1}" onclick="setStep(1)">Next: WDT →</button>
+        `;
+      } else if (currentStep === 1) {
+        const pct = Math.min(100, brew.wdtClicks * 34);
+        const hlWdt = isTutorial && brew.wdtClicks < 3 ? ' tutorial-highlight' : '';
+        const hlNext2 = isTutorial && brew.wdtClicks >= 3 ? ' tutorial-highlight' : '';
+        titleEl.textContent = 'Step 2: WDT Needle Distribution';
+        subEl.textContent = `Clump Removal: ${pct}% (${brew.wdtClicks}/3 stirs)`;
+        ctrlEl.innerHTML = `
+          <button class="${hlWdt}" onclick="stirWdt()">🌀 Stir Needles</button>
+          <button class="ghost${hlNext2}" onclick="setStep(2)">Next: Tamp →</button>
+        `;
+      } else if (currentStep === 2) {
+        const hlTamp = isTutorial && !brew.tamped ? ' tutorial-highlight' : '';
+        const hlNext3 = isTutorial && brew.tamped ? ' tutorial-highlight' : '';
+        titleEl.textContent = 'Step 3: Calibrated Spring Tamp';
+        subEl.textContent = `Puck Level: ${brew.tamped ? '100% Level' : 'Uncompressed'}`;
+        ctrlEl.innerHTML = `
+          <button class="${hlTamp}" onclick="tampPuck()">🔨 Press Tamper</button>
+          <button class="ghost${hlNext3}" onclick="setStep(3)">Next: Lock →</button>
+        `;
+      } else if (currentStep === 3) {
+        const hlFlush = isTutorial && !brew.flushed ? ' tutorial-highlight' : '';
+        const hlLock = isTutorial && brew.flushed && !brew.locked ? ' tutorial-highlight' : '';
+        const hlNext4 = isTutorial && brew.flushed && brew.locked ? ' tutorial-highlight' : '';
+        titleEl.textContent = 'Step 4: Group Head Flush & Twist-Lock';
+        subEl.textContent = `Flush: ${brew.flushed ? 'Done' : 'Pending'}  |  Portafilter: ${brew.locked ? 'Locked (45°)' : 'Unlocked'}`;
+        ctrlEl.innerHTML = `
+          <button class="ghost${hlFlush}" onclick="flushGroup()">💧 Flush</button>
+          <button class="${brew.locked ? 'active-green' : ''}${hlLock}" onclick="lockPortafilter()">🔒 ${brew.locked ? 'Locked!' : 'Twist-Lock'}</button>
+          <button class="ghost${hlNext4}" onclick="setStep(4)">Next: Pull →</button>
+        `;
+      } else if (currentStep === 4) {
+        const nextId = t.requiresMilk ? 5 : 6;
+        const nextLbl = t.requiresMilk ? 'Next: Steam →' : 'Next: Serve →';
+        const shotDone = Math.abs(brew.extSeconds - t.ext) <= 1.8;
+        const hlPull = isTutorial && !shotDone ? ' tutorial-highlight' : '';
+        const hlNext5 = isTutorial && shotDone ? ' tutorial-highlight' : '';
+        titleEl.textContent = 'Step 5: Boiler PID & 9-Bar Extraction';
+        subEl.textContent = `PID: ${brew.temp.toFixed(1)}°C (${t.temp}°C)  |  Timer: ${brew.extSeconds.toFixed(1)}s / ${t.ext}s`;
+        ctrlEl.innerHTML = `
+          <input type="range" min="88" max="98" step="0.5" value="${brew.temp}" oninput="updateTemp(this.value)" title="Boiler Temperature" />
+          <button id="btn-extract" class="${extInterval ? 'active-green' : ''}${hlPull}" onclick="toggleExtraction()">${extInterval ? '⏹ Stop Shot' : '▶ Pull Shot'}</button>
+          <button class="ghost${hlNext5}" onclick="setStep(${nextId})">${nextLbl}</button>
+        `;
+      } else if (currentStep === 5) {
+        const volOk = Math.abs(brew.milkVol - t.milkVol) <= 15;
+        const aerOk = brew.aerSeconds >= t.aer - 0.5;
+        const tempOk = brew.milkTemp >= t.milkTemp - 4;
+        const hlAer = isTutorial && volOk && !aerOk ? ' tutorial-highlight' : '';
+        const hlStm = isTutorial && volOk && aerOk && !tempOk ? ' tutorial-highlight' : '';
+        const hlPrg = isTutorial && tempOk && !brew.purged ? ' tutorial-highlight' : '';
+        const hlNext6 = isTutorial && tempOk && brew.purged ? ' tutorial-highlight' : '';
+        titleEl.textContent = 'Step 6: Vortex Milk Steaming & Purge';
+        subEl.textContent = `Fill: ${brew.milkVol}/${t.milkVol}ml  |  Aer: ${brew.aerSeconds.toFixed(1)}/${t.aer}s  |  Temp: ${brew.milkTemp.toFixed(0)}/${t.milkTemp}°C`;
+        ctrlEl.innerHTML = `
+          <input type="range" min="0" max="260" step="5" value="${brew.milkVol}" oninput="updateMilkVol(this.value)" title="Milk Volume (ml)" />
+          <button class="${hlAer}" onmousedown="startAeration()" onmouseup="stopAeration()" onmouseleave="stopAeration()">💨 Aerate</button>
+          <button id="btn-steam" class="${steamInterval ? 'active-green' : ''}${hlStm}" onclick="toggleSteaming()">${steamInterval ? '⏹ Stop' : '🔥 Steam'}</button>
+          <button class="ghost${hlPrg}" onclick="purgeWand()">✨ ${brew.purged ? 'Purged' : 'Purge'}</button>
+          <button class="ghost${hlNext6}" onclick="setStep(6)">Next: Art →</button>
+        `;
+      } else if (currentStep === 6) {
+        if (t.requiresMilk) {
+          const artPct = Math.round(brew.artScore * 100);
+          const hlServe = isTutorial && artPct >= 75 ? ' tutorial-highlight' : '';
+          titleEl.textContent = 'Step 7: Top-Down Latte Art Pour & Serve';
+          subEl.textContent = `Latte Art Symmetry: ${artPct}% (Drag inside crema ring above)`;
+          ctrlEl.innerHTML = `
+            <button class="ghost" onclick="brew.artScore=0;brew.artStrokes=0;resetLatteArtCanvas();renderDock();">Clear Art</button>
+            <button class="${hlServe}" onclick="serveDrink()">☕ Serve Drink</button>
+          `;
+        } else {
+          const hlServe = isTutorial ? ' tutorial-highlight' : '';
+          titleEl.textContent = 'Step 6: Present Espresso at Pass';
+          subEl.textContent = `Shot Ready: ${brew.dose.toFixed(1)}g in ${brew.extSeconds.toFixed(1)}s @ ${brew.temp.toFixed(1)}°C`;
+          ctrlEl.innerHTML = `
+            <button class="${hlServe}" onclick="serveDrink()">☕ Serve Espresso at Pass</button>
+          `;
+        }
+      }
+    }
+
+    function isStepCompleted(stepId, t) {
+      if (stepId === 0) return brew.puckKnocked && Math.abs(brew.dose - t.dose) <= 0.8;
+      if (stepId === 1) return brew.wdtClicks >= 3;
+      if (stepId === 2) return brew.tamped;
+      if (stepId === 3) return brew.flushed && brew.locked;
+      if (stepId === 4) return brew.extSeconds >= 12;
+      if (stepId === 5) return brew.milkVol > 0 && brew.milkTemp >= 45 && brew.purged;
+      if (stepId === 6) return t.requiresMilk ? brew.artScore >= 0.65 : false;
+      return false;
+    }
+
+    // =========================================================
+    // API & UI SYNCHRONIZATION
+    // =========================================================
+    async function loadState() {
+      const res = await fetch('/api/state');
+      appState = await res.json();
+      renderDashboard();
+    }
+
+    function getActiveRecipe() {
+      if (!appState) return null;
+      const lvl = isCustomerMode ? appState.currentCustomer.recipeLevel : selectedRecipeLevel;
+      return appState.recipes.find(r => r.level === lvl);
+    }
+
+    function getActiveTargets() {
+      const recipe = getActiveRecipe();
+      if (!recipe) return null;
+      if (isCustomerMode && appState.currentCustomer) {
+        const c = appState.currentCustomer;
+        return {
+          level: c.recipeLevel,
+          name: c.drinkName,
+          dose: c.targetDoseGrams,
+          temp: c.targetTempCelsius,
+          ext: c.targetExtractionSeconds,
+          requiresMilk: c.requiresMilk,
+          milkVol: c.targetMilkVolumeMl,
+          milkTemp: c.targetMilkTempCelsius,
+          aer: c.targetAerationSeconds,
+          tipBonus: c.tipBonus,
+          modifierLabel: c.modifierLabel
+        };
+      }
+      return {
+        level: recipe.level,
+        name: recipe.name,
+        dose: recipe.targetDoseGrams,
+        temp: recipe.targetTempCelsius,
+        ext: recipe.targetExtractionSeconds,
+        requiresMilk: recipe.requiresMilk,
+        milkVol: recipe.targetMilkVolumeMl,
+        milkTemp: recipe.targetMilkTempCelsius,
+        aer: recipe.targetAerationSeconds,
+        tipBonus: 0,
+        modifierLabel: isTutorial ? "Barista Academy" : "Free Practice"
+      };
+    }
+
+    function renderDashboard() {
+      if (!appState) return;
+      document.getElementById('hud-balance').textContent = '$' + appState.balance.toFixed(2);
+      document.getElementById('hud-served').textContent = `${appState.totalDrinksServed} cups`;
+      document.getElementById('btn-grant').style.display = appState.balance < 2.0 ? 'inline-block' : 'none';
+
+      const shiftColors = [0xffcf96, 0xfff0d6, 0xff9452, 0x8bb0ff];
+      keyLight.color.setHex(shiftColors[appState.timePhaseIndex] || 0xffcf96);
+
+      const cust = appState.currentCustomer;
+      const t = getActiveTargets();
+      if (t) {
+        const who = isCustomerMode && cust ? `${cust.customerName} • ` : (isTutorial ? 'Academy • ' : 'Practice • ');
+        document.getElementById('top-ticket-title').textContent = `${who}${t.name} (${t.modifierLabel}) ▾`;
+        let specLine = `Target: ${t.dose.toFixed(0)}g • ${t.temp}°C • ${t.ext.toFixed(0)}s`;
+        if (t.requiresMilk) specLine += ` • ${t.milkVol}ml • ${t.aer}s aer • ${t.milkTemp}°C`;
+        document.getElementById('top-ticket-specs').textContent = specLine;
+      }
+
+      if (cust) {
+        document.getElementById('top-avatar').textContent = isCustomerMode ? cust.customerName[0] : '🎓';
+        document.getElementById('top-avatar').style.background = isCustomerMode ? cust.avatarColor : '#e29b4b';
+        guestBody.material.color.set(isCustomerMode ? cust.avatarColor : '#e29b4b');
+        document.getElementById('pop-name').textContent = `${cust.customerName} • ${cust.regularTag}`;
+        document.getElementById('pop-dialogue').textContent = `"${cust.dialogue}"`;
+        document.getElementById('pop-shift').textContent = `Shift: ${appState.timePhaseName}`;
+      }
+
+      const menuEl = document.getElementById('menu-grid');
+      menuEl.innerHTML = '';
+      appState.recipes.forEach(r => {
+        const row = document.createElement('div');
+        const activeLvl = isCustomerMode ? cust.recipeLevel : selectedRecipeLevel;
+        row.className = 'menu-row' + (!r.isUnlocked ? ' locked' : '') + (r.level === activeLvl ? ' selected' : '');
+        const stars = '★'.repeat(r.masteryCount) + '☆'.repeat(3 - r.masteryCount);
+        row.innerHTML = `
+          <div>
+            <div style="font-weight:700;font-size:13.5px;">${r.isUnlocked ? r.name : '🔒 ' + r.name}</div>
+            <div style="font-size:11px;color:var(--muted);">$${r.basePrice.toFixed(2)} • Beans/Milk $${r.ingredientCost.toFixed(2)}</div>
+          </div>
+          <div style="color:var(--amber-glow);font-size:13px;">${r.isUnlocked ? stars : 'Locked'}</div>
+        `;
+        if (r.isUnlocked) {
+          row.onclick = () => {
+            isCustomerMode = false;
+            isTutorial = false;
+            document.getElementById('academy-card').style.display = 'none';
+            selectedRecipeLevel = r.level;
+            updateModeButtons();
+            resetStationInputs();
+            renderDashboard();
+            closeMenuModal();
+          };
+        }
+        menuEl.appendChild(row);
+      });
+
+      renderDock();
+      updateCoachText();
+    }
+
+    function updateModeButtons() {
+      document.getElementById('btn-mode-guest').className = isCustomerMode ? 'active-green' : 'ghost';
+      document.getElementById('btn-mode-free').className = !isCustomerMode ? 'active-green' : 'ghost';
+    }
+
+    function setOrderMode(guestMode) {
+      isCustomerMode = guestMode;
+      isTutorial = false;
+      document.getElementById('academy-card').style.display = 'none';
+      updateModeButtons();
+      resetStationInputs();
+      renderDashboard();
+    }
+
+    async function skipCustomer() {
+      const res = await fetch('/api/customer/next', { method: 'POST' });
+      appState = await res.json();
+      isCustomerMode = true;
+      isTutorial = false;
+      document.getElementById('academy-card').style.display = 'none';
+      updateModeButtons();
+      resetStationInputs();
+      renderDashboard();
+    }
+
+    async function claimGrant() {
+      const res = await fetch('/api/grant', { method: 'POST' });
+      const data = await res.json();
+      appState = data.state;
+      renderDashboard();
+    }
+
+    // =========================================================
+    // REALISTIC 3D BARISTA ACTIONS & ANIMATION TRIGGERS
+    // =========================================================
+    function resetStationInputs() {
+      stopGrinding();
+      if (extInterval) toggleExtraction();
+      stopAeration();
+      if (steamInterval) toggleSteaming();
+
+      brew.puckKnocked = false;
+      brew.grindSetting = 5.0;
+      brew.dose = 0;
+      brew.wdtClicks = 0;
+      brew.tamped = false;
+      brew.flushed = false;
+      brew.locked = false;
+      brew.temp = 93.0;
+      brew.extSeconds = 0;
+      brew.milkVol = 0;
+      brew.aerSeconds = 0;
+      brew.milkTemp = 4.0;
+      brew.purged = false;
+      brew.artScore = 0;
+      brew.artStrokes = 0;
+
+      scaleReadout.update('0.0g');
+      pidReadout.update('93.0°C');
+      targetNeedleAngle = 1.9;
+      grindCollar.rotation.y = 0;
+
+      coffeeBed.visible = false;
+      coffeeBed.geometry = new THREE.CylinderGeometry(0.15, 0.205, 0.01, 24);
+      espressoBody.visible = false;
+      cremaLiquid.visible = false;
+      microfoamLayer.visible = false;
+      milkFill.visible = false;
+      streamGroup.visible = false;
+      steamPuff.visible = false;
+      milkPourStream.visible = false;
+      resetLatteArtCanvas();
+
+      pitcherPosTarget.set(1.85, 0.27, 0.45);
+      pitcherTiltTarget = 0;
+      setStep(0);
+    }
+
+    function knockPuck() {
+      brew.puckKnocked = true;
+      spentPuck.visible = true;
+      spentPuck.position.set(-2.95, 0.45, 0.55);
+      spentPuckTimer = 0.45;
+      playTone(110, 0.12, 'triangle', 0.14);
+      setTimeout(() => playTone(85, 0.14, 'triangle', 0.12), 110);
+      renderDock();
+      updateCoachText();
+    }
+
+    function adjustGrind(delta) {
+      brew.grindSetting = Math.max(1.0, Math.min(9.0, +(brew.grindSetting + delta).toFixed(1)));
+      grindCollar.rotation.y = (brew.grindSetting - 5.0) * 0.45;
+      playTone(320 + brew.grindSetting * 25, 0.06, 'sine', 0.05);
+      renderDock();
+    }
+
+    function startGrinding() {
+      if (grindInterval) return;
+      playTone(135, 0.2, 'sawtooth', 0.05);
+      grindInterval = setInterval(() => {
+        brew.dose = Math.min(24.0, +(brew.dose + 0.2).toFixed(1));
+        scaleReadout.update(brew.dose.toFixed(1) + 'g');
+        coffeeBed.visible = brew.dose > 0;
+        const h = Math.max(0.01, (brew.dose / 18.0) * 0.14);
+        coffeeBed.scale.y = h / 0.01;
+        coffeeBed.position.y = 0.01 + h * 0.4;
+        if (Math.random() < 0.45) playTone(128 + Math.random() * 14, 0.08, 'sawtooth', 0.03);
+        renderDock();
+        updateCoachText();
+      }, 65);
+    }
+
+    function stopGrinding() {
+      clearInterval(grindInterval);
+      grindInterval = null;
+    }
+
+    function stirWdt() {
+      brew.wdtClicks = Math.min(3, brew.wdtClicks + 1);
+      wdtSpinTimer = 0.65;
+      playNoiseBurst(0.16, 2200, 0.04);
+      if (brew.wdtClicks >= 2) {
+        coffeeBed.geometry = new THREE.CylinderGeometry(0.202, 0.205, 0.01, 24);
+      }
+      renderDock();
+      updateCoachText();
+    }
+
+    function tampPuck() {
+      if (!brew.tamped) {
+        brew.tamped = true;
+        coffeeBed.scale.y *= 0.78;
+      }
+      tampPressTimer = 0.45;
+      playTone(95, 0.14, 'triangle', 0.12);
+      renderDock();
+      updateCoachText();
+    }
+
+    function flushGroup() {
+      brew.flushed = true;
+      streamGroup.visible = true;
+      playNoiseBurst(0.45, 1400, 0.06);
+      setTimeout(() => { if (!extInterval) streamGroup.visible = false; }, 550);
+      renderDock();
+      updateCoachText();
+    }
+
+    function lockPortafilter() {
+      brew.locked = true;
+      pfRotYTarget = 0.65;
+      playTone(190, 0.12, 'square', 0.07);
+      renderDock();
+      updateCoachText();
+    }
+
+    function updateTemp(val) {
+      brew.temp = parseFloat(val);
+      pidReadout.update(brew.temp.toFixed(1) + '°C');
+      playTone(520 + (brew.temp - 88) * 20, 0.04, 'sine', 0.025);
+      renderDock();
+    }
+
+    function toggleExtraction() {
+      if (extInterval) {
+        clearInterval(extInterval);
+        extInterval = null;
+        streamGroup.visible = false;
+        targetNeedleAngle = 1.9; // Return gauge needle to 0 bar
+        pidReadout.update(brew.temp.toFixed(1) + '°C');
+        playTone(220, 0.1, 'sine', 0.05);
+      } else {
+        streamGroup.visible = true;
+        espressoBody.visible = true;
+        cremaLiquid.visible = true;
+
+        // Pressure gauge sweeps to ~9 bars (angle ~ -0.35), affected by grind collar & tamp!
+        const grindResistance = (5.0 - brew.grindSetting) * 0.28;
+        const tampResistance = brew.tamped ? 0 : 0.7;
+        targetNeedleAngle = Math.max(-1.6, Math.min(0.6, -0.35 - grindResistance + tampResistance));
+
+        playTone(110, 0.25, 'sine', 0.06);
+        extInterval = setInterval(() => {
+          brew.extSeconds = +(brew.extSeconds + 0.2).toFixed(1);
+          pidReadout.update(brew.extSeconds.toFixed(1) + 's');
+          const ratio = Math.min(1.0, brew.extSeconds / 28.0);
+          const bodyH = Math.max(0.01, ratio * 0.13);
+          espressoBody.scale.y = bodyH / 0.01;
+          espressoBody.position.y = -0.14 + bodyH * 0.5;
+
+          const cremaH = Math.max(0.01, ratio * 0.035);
+          cremaLiquid.scale.y = cremaH / 0.01;
+          cremaLiquid.position.y = -0.14 + bodyH + cremaH * 0.5;
+
+          if (Math.random() < 0.35) playTone(98, 0.18, 'sine', 0.025);
+          renderDock();
+          updateCoachText();
+        }, 200);
+      }
+      renderDock();
+    }
+
+    function updateMilkVol(val) {
+      brew.milkVol = parseInt(val, 10);
+      milkFill.visible = brew.milkVol > 0;
+      const h = Math.max(0.01, (brew.milkVol / 260) * 0.42);
+      milkFill.scale.y = h / 0.01;
+      milkFill.position.y = -0.24 + h * 0.5;
+      renderDock();
+      updateCoachText();
+    }
+
+    function startAeration() {
+      if (aerInterval) return;
+      pitcherPosTarget.set(0.91, 0.31, 0.47);
+      steamPuff.visible = true;
+      aerInterval = setInterval(() => {
+        brew.aerSeconds = +(brew.aerSeconds + 0.1).toFixed(1);
+        brew.milkTemp = Math.min(75, +(brew.milkTemp + 0.6).toFixed(1));
+        playNoiseBurst(0.11, 3200, 0.045);
+        renderDock();
+        updateCoachText();
+      }, 100);
+    }
+
+    function stopAeration() {
+      clearInterval(aerInterval);
+      aerInterval = null;
+      if (!steamInterval) {
+        steamPuff.visible = false;
+        pitcherPosTarget.set(1.85, 0.27, 0.45);
+      }
+    }
+
+    function toggleSteaming() {
+      if (steamInterval) {
+        clearInterval(steamInterval);
+        steamInterval = null;
+        steamPuff.visible = false;
+        pitcherPosTarget.set(1.85, 0.27, 0.45);
+      } else {
+        pitcherPosTarget.set(0.91, 0.28, 0.47);
+        steamPuff.visible = true;
+        steamInterval = setInterval(() => {
+          brew.milkTemp = Math.min(80, +(brew.milkTemp + 1.2).toFixed(1));
+          playNoiseBurst(0.15, 1100, 0.04);
+          renderDock();
+          updateCoachText();
+        }, 160);
+      }
+      renderDock();
+    }
+
+    function purgeWand() {
+      brew.purged = true;
+      steamPuff.visible = true;
+      playNoiseBurst(0.38, 2800, 0.07);
+      setTimeout(() => { if (!steamInterval) steamPuff.visible = false; }, 450);
+      renderDock();
+      updateCoachText();
+    }
+
+    async function serveDrink() {
+      if (extInterval) toggleExtraction();
+      if (steamInterval) toggleSteaming();
+      stopGrinding();
+      stopAeration();
+
+      const t = getActiveTargets();
+      if (!t) return;
+
+      const payload = {
+        recipeLevel: t.level,
+        isCustomerOrder: isCustomerMode && !isTutorial,
+        isTutorial: isTutorial,
+        modifierLabel: t.modifierLabel,
+        targetDoseGrams: t.dose,
+        targetTempCelsius: t.temp,
+        targetExtractionSeconds: t.ext,
+        targetMilkVolumeMl: t.milkVol,
+        targetAerationSeconds: t.aer,
+        targetMilkTempCelsius: t.milkTemp,
+        tipBonus: t.tipBonus,
+        puckKnocked: brew.puckKnocked ? 1.0 : 0.0,
+        grindSetting: brew.grindSetting,
+        actualDoseGrams: brew.dose,
+        wdtAccuracy: Math.min(1.0, brew.wdtClicks / 3.0),
+        tampAccuracy: brew.tamped ? 1.0 : 0.0,
+        flushCompleted: brew.flushed ? 1.0 : 0.0,
+        portafilterLocked: brew.locked ? 1.0 : 0.0,
+        actualTempCelsius: brew.temp,
+        actualExtractionSeconds: brew.extSeconds,
+        actualMilkVolumeMl: brew.milkVol,
+        actualAerationSeconds: brew.aerSeconds,
+        actualMilkTempCelsius: brew.milkTemp,
+        wandPurged: brew.purged ? 1.0 : 0.0,
+        latteArtScore: brew.artScore
+      };
+
+      const res = await fetch('/api/brew', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.result || !data.result.success) {
+        alert((data.result && data.result.message) || 'Check register balance to brew.');
+        return;
+      }
+
+      playTone(587.33, 0.14, 'sine', 0.08);
+      setTimeout(() => playTone(880, 0.26, 'sine', 0.08), 110);
+
+      appState = data.state;
+      if (isTutorial) endTutorial();
+      showResultModal(data.result);
+      resetStationInputs();
+      renderDashboard();
+    }
+
+    function showResultModal(r) {
+      document.getElementById('res-score').textContent = r.accuracyPercent.toFixed(1) + '%';
+      document.getElementById('res-reaction').textContent = r.customerReaction;
+      document.getElementById('res-notes').textContent = r.unlockedNextLevel
+        ? `🎉 NEW MENU UNLOCKED: ${r.unlockedRecipeName}!`
+        : r.baristaNotes;
+
+      const grid = document.getElementById('res-grid');
+      grid.innerHTML = '';
+      for (const [k, v] of Object.entries(r.stepScores)) {
+        grid.innerHTML += `<div class="score-cell"><span>${k}</span><strong>${v}%</strong></div>`;
+      }
+
+      document.getElementById('res-finance').innerHTML = `
+        <span>Sale: $${r.salePrice.toFixed(2)} + Tip: $${r.tipEarned.toFixed(2)}</span>
+        <strong style="color:var(--green);">Net: +$${r.netProfit.toFixed(2)}</strong>
+      `;
+      document.getElementById('result-modal').style.display = 'flex';
+    }
+
+    function closeResultModal() {
+      document.getElementById('result-modal').style.display = 'none';
+    }
+
+    // =========================================================
+    // POPOVERS, MODALS & INTERACTIVE BARISTA ACADEMY TUTORIAL
+    // =========================================================
+    function toggleTicketPopover() {
+      const pop = document.getElementById('ticket-popover');
+      pop.style.display = pop.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function openMenuModal() { document.getElementById('menu-modal').style.display = 'flex'; }
+    function closeMenuModal() { document.getElementById('menu-modal').style.display = 'none'; }
+    function openGuideModal() { document.getElementById('guide-modal').style.display = 'flex'; }
+    function closeGuideModal() { document.getElementById('guide-modal').style.display = 'none'; }
+
+    function closeWelcome(withTutorial) {
+      document.getElementById('welcome-modal').style.display = 'none';
+      if (withTutorial) startTutorial();
+    }
+
+    function startTutorial() {
+      isTutorial = true;
+      isCustomerMode = false;
+      // Teach using Cappuccino (Level 5) so the player learns EVERY station including steaming & latte art!
+      selectedRecipeLevel = 5;
+      updateModeButtons();
+      resetStationInputs();
+      renderDashboard();
+      document.getElementById('academy-card').style.display = 'flex';
+      updateCoachText();
+    }
+
+    function endTutorial() {
+      isTutorial = false;
+      isCustomerMode = true;
+      updateModeButtons();
+      document.getElementById('academy-card').style.display = 'none';
+      renderDashboard();
+    }
+
+    function updateCoachText() {
+      if (!isTutorial) return;
+      const t = getActiveTargets();
+      if (!t) return;
+
+      const badge = document.getElementById('academy-badge');
+      const goal = document.getElementById('academy-goal');
+      const why = document.getElementById('academy-why');
+      const fill = document.getElementById('academy-bar-fill');
+
+      if (!brew.puckKnocked) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 1A / 7';
+        goal.textContent = 'Click "Knock Puck" to clear the portafilter into the knock-box';
+        why.textContent = 'Why: Always start with a clean, dry filter basket so stale oils never taint your espresso.';
+        fill.style.width = '8%';
+      } else if (Math.abs(brew.dose - t.dose) > 0.5) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 1B / 7';
+        goal.textContent = `Hold "Hold to Grind" until the 3D scale reads ${t.dose.toFixed(1)}g (${brew.dose.toFixed(1)}g)`;
+        why.textContent = 'Why: Weighing to 0.1g precision guarantees consistent flavor and 9 bars of extraction pressure.';
+        fill.style.width = '16%';
+      } else if (brew.wdtClicks < 3) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 2 / 7';
+        goal.textContent = currentStep !== 1
+          ? 'Click "Next: WDT →" on the bottom dock to move to the tamping mat'
+          : `Click "Stir Needles" 3 times to break up coffee clumps (${brew.wdtClicks}/3)`;
+        why.textContent = 'Why: WDT needles declump static grounds so hot water flows evenly instead of channeling.';
+        fill.style.width = '28%';
+      } else if (!brew.tamped) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 3 / 7';
+        goal.textContent = currentStep !== 2
+          ? 'Click "Next: Tamp →" to pick up the calibrated stainless tamper'
+          : 'Click "Press Tamper" to compress the coffee bed into a level puck';
+        why.textContent = 'Why: A flat, compacted puck creates uniform resistance against 9 bars of pump pressure.';
+        fill.style.width = '42%';
+      } else if (!brew.flushed || !brew.locked) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 4 / 7';
+        goal.textContent = currentStep !== 3
+          ? 'Click "Next: Lock →" to move to the espresso machine group head'
+          : 'Click "Flush" to purge hot water, then click "Twist-Lock" (45°)';
+        why.textContent = 'Why: Flushing stabilizes group temperature, and twist-locking seals the rubber gasket.';
+        fill.style.width = '56%';
+      } else if (Math.abs(brew.extSeconds - t.ext) > 1.8) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 5 / 7';
+        goal.textContent = currentStep !== 4
+          ? 'Click "Next: Pull →" to start your 9-bar espresso extraction'
+          : `Pull the shot and click "Stop Shot" right at ${t.ext.toFixed(0)}s (${brew.extSeconds.toFixed(1)}s)`;
+        why.textContent = 'Why: Watch the brass gauge hit 9 bars—stopping at 28s balances bright acidity with sweet crema.';
+        fill.style.width = '70%';
+      } else if (!brew.purged || brew.milkTemp < t.milkTemp - 5 || Math.abs(brew.milkVol - t.milkVol) > 20) {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 6 / 7';
+        goal.textContent = currentStep !== 5
+          ? 'Click "Next: Steam →" to move to the steam wand station'
+          : `Set milk to ${t.milkVol}ml, Aerate for ${t.aer}s, Steam to ${t.milkTemp}°C, then click "Purge"`;
+        why.textContent = 'Why: Aerating introduces micro-bubbles, spinning heats evenly, and purging keeps the wand spotless.';
+        fill.style.width = '85%';
+      } else {
+        badge.textContent = '🎓 BARISTA ACADEMY • LESSON 7 / 7 (FINALE)';
+        goal.textContent = currentStep !== 6
+          ? 'Click "Next: Art →" for the top-down Latte Art pour!'
+          : 'Drag inside the crema ring to draw a Heart, then click "Serve Drink"!';
+        why.textContent = 'Why: Pouring silky microfoam into rich golden crema creates glossy, cafe-worthy presentation.';
+        fill.style.width = brew.artScore >= 0.75 ? '100%' : '93%';
+      }
+    }
+
+    // =========================================================
+    // 3D ANIMATION LOOP
+    // =========================================================
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      // Smooth Camera Glide
+      camera.position.lerp(camPosTarget, Math.min(1, dt * 3.4));
+      currentLookAt.lerp(camLookTarget, Math.min(1, dt * 4.0));
+      camera.lookAt(currentLookAt);
+
+      // Smooth Portafilter & Pitcher Choreography
+      portafilterGroup.position.lerp(pfPosTarget, Math.min(1, dt * 6.5));
+      portafilterGroup.rotation.y += (pfRotYTarget - portafilterGroup.rotation.y) * Math.min(1, dt * 8);
+
+      pitcherGroup.position.lerp(pitcherPosTarget, Math.min(1, dt * 6.0));
+      pitcherGroup.rotation.z += (pitcherTiltTarget - pitcherGroup.rotation.z) * Math.min(1, dt * 7);
+
+      // Live Brass Pressure Gauge Needle Sweep
+      const jitter = extInterval ? Math.sin(elapsed * 24) * 0.035 : 0;
+      needlePivot.rotation.z += ((targetNeedleAngle + jitter) - needlePivot.rotation.z) * Math.min(1, dt * 6);
+
+      // Knock-Box Spent Puck Drop Animation
+      if (spentPuckTimer > 0) {
+        spentPuckTimer -= dt;
+        spentPuck.position.y -= dt * 0.75;
+        spentPuck.rotation.x += dt * 8;
+        if (spentPuckTimer <= 0) spentPuck.visible = false;
+      }
+
+      // WDT Orbit Animation
+      if (wdtSpinTimer > 0) {
+        wdtSpinTimer -= dt;
+        wdtGroup.rotation.y += dt * 16;
+        wdtGroup.position.x = -1.35 + Math.cos(elapsed * 18) * 0.06;
+        wdtGroup.position.z = 0.65 + Math.sin(elapsed * 18) * 0.06;
+      } else {
+        wdtGroup.position.x = -1.35;
+        wdtGroup.position.z = 0.65;
+      }
+
+      // Calibrated Tamper Press Animation
+      if (tampPressTimer > 0) {
+        tampPressTimer -= dt;
+        tamperGroup.position.y = 0.22;
+      } else {
+        tamperGroup.position.y += (0.52 - tamperGroup.position.y) * Math.min(1, dt * 10);
+      }
+
+      // Steaming Vortex Spin
+      if (steamInterval || aerInterval) {
+        milkFill.rotation.y += dt * 14;
+        steamPuff.scale.setScalar(0.9 + Math.sin(elapsed * 16) * 0.25);
+      }
+
+      // Subtle Guest Breathing Motion
+      guestGroup.position.y = -0.35 + Math.sin(elapsed * 2.1) * 0.015;
+      motes.rotation.y = elapsed * 0.035;
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    loadState().then(() => {
+      animate();
+      playOpeningCutscene();
+    });
+  </script>
+</body>
+</html>
